@@ -350,30 +350,14 @@ img { max-width: 100%; }
     border: 1px solid var(--border);
     border-radius: var(--ctl-radius);
 }
-.lang-btn {
-    min-width: 40px;
-    height: 100%;
-    padding: 0 10px;
-    background: none;
-    border: none;
-    border-radius: calc(var(--ctl-radius) - 3px);
-    color: var(--text-muted);
-    font-weight: 700;
-    font-size: 0.82rem;
-    letter-spacing: 0.04em;      /* Latin letters only ("EN" / "AR"), so it is safe in RTL */
-    cursor: pointer;
-}
+
 .lang-btn:hover { color: var(--text-strong); }
 .lang-btn.active,
 .lang-btn[aria-pressed="true"] {
     background: var(--green);
     color: var(--on-accent);
 }
-.lang-sep {
-    width: 1px;
-    height: 14px;
-    background: var(--sep);
-}
+
 /* The separator disappears next to the highlighted pill */
 .lang-btn.active + .lang-sep,
 .lang-sep:has(+ .lang-btn.active) { background: transparent; }
@@ -1685,6 +1669,7 @@ html.gs-lock { overflow: hidden; }
     --gs-r: 0.5625;               /* preview aspect ratio, set by JS */
     --gs-stage-h: 46vh;
 
+    margin: auto;                 /* the global "* { margin: 0 }" reset removes the dialog's default centring */
     padding: 0;
     border: 1px solid var(--gs-line);
     border-radius: 20px;
@@ -1695,7 +1680,6 @@ html.gs-lock { overflow: hidden; }
     max-block-size: min(92vh, 860px);
     overflow: hidden;
 }
-.gs-dialog::backdrop { background: rgba(4, 12, 8, 0.68); }
 
 .gs-shell {
     display: flex;
@@ -2162,3 +2146,351 @@ html.info-lock { overflow: hidden; }
     .info-close:hover { border-color: var(--border-hover); }
     .info-btn:hover { background: var(--green-dark); }
 }
+
+
+.lang-select {
+    block-size: 100%;
+    min-inline-size: 0;
+    padding-inline: 10px;
+    background: transparent;
+    color: var(--text-strong);
+    border: 0;
+    border-radius: calc(var(--ctl-radius) - 3px);
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+.lang-select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.lang-select option { background: var(--surface); color: var(--text); }   /* follows Dark / Light */
+@media (hover: hover) { .lang-select:hover { background: var(--btn-bg); } }
+
+/* Small phones: keep  logo | language | theme | menu  on one row (the longest label is "Nederlands") */
+@media (max-width: 440px) {
+    .lang-select { inline-size: 7.2em; padding-inline: 6px; font-size: 0.8rem; text-overflow: ellipsis; }
+}
+
+/* ==========================================================================
+   LEGAL DIALOGS (Privacy Policy + Impressum): readable spacing
+   Append to the very end of style_23.css, then bump  style_23.css?v89 -> ?v90  in index.html.
+
+   Why it looked cramped: the global "* { margin: 0 }" reset removes all default margins, and the Impressum
+   text was a bare <div> (not inside .info-body), so nothing gave its headings and paragraphs any space.
+   Logical properties + theme variables only: Dark/Light and RTL need no overrides.
+   ========================================================================== */
+
+/* Shared by both dialogs (applies to .info-body.info-legal) */
+.info-legal {
+    gap: 12px;
+    padding: 22px 24px;
+    line-height: 1.75;
+}
+.info-legal p,
+.info-legal li { overflow-wrap: anywhere; }
+
+.info-legal h3 {
+    margin-block: 22px 0;          /* extra air ABOVE a heading, so it clearly starts a new section */
+    font-size: 1rem;
+    line-height: 1.4;
+}
+.info-legal > .info-lead + .info-meta + h3,
+.info-legal > h3:first-child { margin-block-start: 6px; }
+
+.info-legal .info-list { margin-block: 2px 6px; gap: 8px; }
+
+/* Impressum: the German/English text sits in a nested block that needs its own spacing */
+.info-doc {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    min-inline-size: 0;
+}
+.info-doc h3 {
+    margin-block: 22px 0;
+    font-size: 1rem;
+    line-height: 1.4;
+    color: var(--heading);
+}
+.info-doc > h3:first-child { margin-block-start: 6px; }
+.info-doc p { overflow-wrap: anywhere; }
+
+/* German paragraph first, English translation right below it: a quiet rule on the side separates the two */
+.info-doc p[lang="en"] {
+    padding-inline-start: 14px;
+    border-inline-start: 2px solid var(--border-hover);
+    color: var(--text-soft);
+}
+
+@media (max-width: 650px) {
+    .info-legal { padding: 18px 16px; }
+}
+
+.card-info p.attribution,
+.wotd-credit { display: block; white-space: normal; overflow: visible; text-overflow: clip; }
+
+
+/* ==========================================================================
+   OPTIONAL ACCOUNT (append to the very end of style_23.css, then bump ?v91 -> ?v92)
+   Theme variables + logical properties only: Dark/Light and RTL need no overrides.
+   No transitions or animations (site-wide rule). No inline styles anywhere (strict CSP).
+   ========================================================================== */
+
+/* ----- header: Sign In button + avatar dropdown ----- */
+.auth-slot { position: relative; flex-shrink: 0; display: flex; align-items: center; }
+
+/* Same outline style and height as the old Upload button, so the row stays level. */
+.auth-signin-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: var(--ctl-h);
+    min-width: var(--ctl-h);
+    padding: 0 16px;
+    background: transparent;
+    color: var(--accent-text);
+    border: 1px solid var(--accent-text);
+    border-radius: var(--ctl-radius);
+    font-weight: 600;
+    font-size: 0.9rem;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.auth-signin-btn .icon { width: 18px; height: 18px; }
+@media (hover: hover) {
+    .auth-signin-btn:hover { background: var(--green); border-color: var(--green); color: var(--on-accent); }
+}
+
+.auth-user { position: relative; }
+.auth-user > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--ctl-radius);
+    cursor: pointer;
+}
+.auth-user > summary::-webkit-details-marker { display: none; }
+.auth-user > summary::marker { content: ""; }
+.auth-user[open] > summary { border-color: var(--accent-text); }
+@media (hover: hover) { .auth-user > summary:hover { border-color: var(--border-hover); } }
+
+/* Initial-letter avatar, drawn locally: no provider photo is ever loaded (no third-party request, no CSP change). */
+.auth-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    background: var(--green);
+    color: var(--on-accent);
+    border-radius: 50%;
+    font-weight: 800;
+    font-size: 0.85rem;
+    line-height: 1;
+}
+.auth-avatar-lg { width: 48px; height: 48px; font-size: 1.2rem; }
+
+.auth-panel { width: min(280px, calc(100vw - 32px)); }
+.auth-panel-email {
+    margin-block-end: 4px;
+    padding: 8px 12px 10px;
+    border-block-end: 1px solid var(--border);
+    font-size: 0.85rem;
+    color: var(--text-soft);
+    overflow-wrap: anywhere;
+}
+button.menu-item { background: none; border: 0; text-align: start; color: var(--text); }
+
+/* The menu entry for small phones is hidden everywhere else. */
+.menu-auth-item { display: none; }
+
+/* Header room: the full label would crowd the row between 1181 and 1499 px, so it is icon-only there. */
+@media (min-width: 1181px) and (max-width: 1499px) {
+    .auth-label { display: none; }
+    .auth-signin-btn { padding: 0; width: var(--ctl-h); }
+}
+/* Phones: header row = logo | language | theme | account | menu (same order group as language + theme) */
+@media (max-width: 650px) {
+    .auth-slot { order: 2; position: static; }   /* static, so the dropdown anchors to the header like the Menu does */
+    .auth-user { position: static; }
+}
+/* Very small phones have no room for a fifth control: the same action moves into the Menu. */
+@media (max-width: 440px) {
+    .auth-slot { display: none; }
+    .menu-auth-item { display: flex; }
+}
+
+/* ----- dialog ----- */
+.auth-dialog { inline-size: min(440px, calc(100vw - 24px)); }
+.auth-body { gap: 16px; }
+.auth-view { display: grid; gap: 14px; align-content: start; min-inline-size: 0; }
+.auth-lead { font-size: 0.92rem; color: var(--text-muted); }
+
+.auth-status {
+    padding: 10px 12px;
+    background: var(--btn-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--heading);
+}
+.auth-status.is-error { color: var(--error); border-color: var(--error); }
+
+.auth-providers { display: grid; gap: 10px; }
+.auth-provider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 10px 16px;
+    background: var(--btn-bg);
+    color: var(--heading);
+    border: 1px solid var(--btn-border);
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.93rem;
+    cursor: pointer;
+}
+.auth-provider svg { width: 18px; height: 18px; flex-shrink: 0; fill: currentColor; }
+@media (hover: hover) { .auth-provider:hover:not(:disabled) { border-color: var(--focus); } }
+
+.auth-divider { display: flex; align-items: center; gap: 12px; font-size: 0.8rem; color: var(--text-soft); }
+.auth-divider::before,
+.auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+.auth-form { display: grid; gap: 12px; }
+.auth-field { display: grid; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--heading); }
+.auth-field input {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 12px;
+    background: var(--input-bg);
+    color: var(--input-text);
+    border: 1px solid var(--input-border);
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 400;
+}
+.auth-field input:focus {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px var(--focus-glow);
+}
+
+.auth-submit {
+    min-height: 46px;
+    padding: 0 16px;
+    background: var(--green);
+    color: var(--on-accent);
+    border: 0;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+@media (hover: hover) { .auth-submit:hover:not(:disabled) { background: var(--green-dark); } }
+.auth-submit:disabled,
+.auth-provider:disabled,
+.auth-danger-btn:disabled { opacity: 0.6; cursor: wait; }
+
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.auth-link {
+    min-height: 36px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--accent-text);
+    font-weight: 600;
+    font-size: 0.88rem;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+}
+.auth-legal { display: grid; gap: 2px; justify-items: start; font-size: 0.8rem; line-height: 1.5; color: var(--text-soft); }
+
+/* account view */
+.auth-account-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    background: var(--btn-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.auth-account-text { min-inline-size: 0; }
+.auth-account-email { font-weight: 700; color: var(--heading); overflow-wrap: anywhere; }
+.auth-account-sync { font-size: 0.85rem; color: var(--accent-text); }
+.auth-hint { font-size: 0.88rem; color: var(--text-muted); }
+
+.auth-secondary {
+    min-height: 44px;
+    padding: 0 18px;
+    background: transparent;
+    color: var(--heading);
+    border: 1px solid var(--btn-border);
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    cursor: pointer;
+}
+
+.auth-danger {
+    display: grid;
+    gap: 10px;
+    margin-block-start: 6px;
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--border);
+}
+.auth-danger h3 { color: var(--error); }
+.auth-danger p { font-size: 0.88rem; }
+.auth-danger-btn {
+    min-height: 44px;
+    padding: 0 18px;
+    background: transparent;
+    color: var(--error);
+    border: 1px solid var(--error);
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.92rem;
+    cursor: pointer;
+}
+.auth-danger-btn.is-solid { background: var(--error); color: #fff; }
+.auth-confirm { display: grid; gap: 10px; }
+.auth-confirm-text { font-weight: 600; color: var(--heading); }
+.auth-confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.auth-link:focus-visible,
+.auth-provider:focus-visible,
+.auth-submit:focus-visible,
+.auth-secondary:focus-visible,
+.auth-danger-btn:focus-visible,
+.auth-signin-btn:focus-visible,
+.auth-user > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (max-width: 650px) {
+    .auth-field input { font-size: 16px; }   /* stops iOS Safari from zooming the page on focus */
+}
+
+
+.auth-provider[data-provider="facebook"] { display: none; }
+
+
+
+
+
+
+
+
+
+
+
+
