@@ -1,22 +1,31 @@
 'use strict';
 
-const VERSION = 'v4.9.0';                 // bump on EVERY deploy that touches shell files
+const VERSION = 'v6.0.4';      // bump on EVERY deploy that touches shell files
 const SHELL = `shell-${VERSION}`;
 const API = `api-${VERSION}`;
 const IMG = 'img-v1';
 const LIMITS = { [IMG]: 150, [API]: 40 };  // max entries, oldest evicted first
 
 // Must match the URLs in your HTML exactly, including ?v= (the cache matches full URLs).
+
 const SHELL_ASSETS = [
   '/',
-  '/style_23.css?v88',
+  '/style_23.css?v94',
   '/theme-init.js?v3',
-  '/static/js/script.js?v12',
-  '/static/js/blur-tool.js?v1',
+  '/static/js/script.js?v21',
+  '/static/js/auth.js?v2',
+  '/static/js/blur-tool.js?v3',
   '/static/js/smart-preload.js?v1',
+  '/static/js/gradient-studio.js?v3',
   '/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2',
-  '/static/js/gradient-studio.js?v1',
+  // Language packs (English is inline in script.js, so there is no en.json).
+  '/static/i18n/ar.json?v3',
+  '/static/i18n/de.json?v3',
+  '/static/i18n/es.json?v3',
+  '/static/i18n/fr.json?v3',
+  '/static/i18n/nl.json?v3'
 ];
+
 
 // Never intercepted: admin/private routes. Prefix match.
 const BYPASS = ['/admin', '/api/get-messages', '/api/admin', '/api/messages', '/api/send-message', '/healthz'];

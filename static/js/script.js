@@ -13,7 +13,8 @@ const $ = sel => document.querySelector(sel);
    ===================================================================== */
 
 const LANG_KEY = 'greenWingsLang';
-const LANGS = ['en', 'ar'];
+const LANGS = ['en', 'ar', 'de', 'es', 'nl', 'fr'];
+const RTL_LANGS = new Set(['ar']);
 const I18N_ATTRS = new Set(['placeholder', 'aria-label', 'alt', 'title', 'content']);   // whitelist
 const THUMB_WIDTH = 300;
 // \u2066 ... \u2069 = invisible "keep left-to-right" isolates, so numbers / file names don't get scrambled in RTL text.
@@ -27,8 +28,8 @@ const TRANSLATIONS = {
         nav_aria: 'Main',
         menu: 'Menu',
         footer_impressum: 'Impressum',
+        footer_privacy: 'Privacy Policy',
         impressum_title: 'Impressum (Legal Notice)',
-        impressum_note: 'Shown in German and English, as required for German websites (§ 5 DDG).',
         detail_dimensions: 'Dimensions',
         detail_quality: 'Quality',
         nav_home: 'Home',
@@ -55,6 +56,9 @@ const TRANSLATIONS = {
         results_for: 'Results for “{q}”',
         orient_aria: 'Orientation',
         orient_all: 'All',
+        blur_label: 'Background blur',
+        blur_aria: 'Blur amount',
+        dl_blur_fail: 'Could not create the blurred image. Please try again, or set the blur to 0.',
         orient_landscape: 'Landscape',
         orient_portrait: 'Portrait',
         card1_title: 'Sunlight Through Trees',
@@ -146,10 +150,8 @@ const TRANSLATIONS = {
         color_none: 'No wallpapers match this color yet. Try another color.',
         color_no_more: 'No more wallpapers in this color for this search.',
 
-        // Footer, About, Privacy, support
         footer_nav_aria: 'Footer',
         footer_about: 'About',
-        footer_privacy: 'Privacy Policy',
         support_btn: 'Buy me a coffee',
         support_aria: 'Buy me a coffee on Ko-fi (opens in a new tab)',
         info_close: 'Close',
@@ -159,186 +161,111 @@ const TRANSLATIONS = {
         about_f1: 'Free high-definition wallpapers, sized for your screen when you download.',
         about_f2: 'Built-in tools: Gradient Studio for custom gradient wallpapers, background blur and a Wallpaper of the Day.',
         about_f3: 'Search, color and orientation filters, and favorites saved on your device.',
-        about_f4: 'Dark and light themes, English and Arabic, and offline support as an installable app.',
+        about_f4: 'Dark and light themes, six languages, and offline support as an installable app.',
         about_h_credits: 'Photo credits',
         about_credits: 'Most photos come from Unsplash and are credited to their photographers. Visitors can also upload wallpapers, which are published after a quick review.',
         privacy_title: 'Privacy Policy',
-        privacy_updated: 'Last updated: November 2026',
-        privacy_lead: 'Short version: Green Wings respects your privacy. There are no accounts, no ads, no analytics and no tracking cookies, and we don’t collect personal data about you as you browse.',
-        privacy_h1: 'What stays on your device',
-        privacy_p1: 'To work properly, the site uses your browser’s local storage and cache for your favorites, your theme, language and orientation choices, a short-lived color cache, and the offline files that make the app load fast. This data never leaves your device, and you can clear it at any time in your browser settings.',
-        privacy_h2: 'What you choose to send',
-        privacy_p2: 'If you send a message through the contact form, we receive your name and your message. They are stored in a database hosted by Supabase (PostgreSQL) solely to respond to your inquiry, and are never shared with third parties for marketing.',
-        privacy_p2b: 'If you upload a wallpaper, the image file and its details (title, description and dimensions) are stored with Supabase (Storage and Database). Approved uploads are published after review, so anyone can see them.',
-        privacy_h3: 'Technical data and third parties',
-        privacy_p3a: 'Wallpapers are loaded from Unsplash. As with any image hosted elsewhere, Unsplash can see basic technical details such as your IP address when your browser requests a photo. Downloads are counted with Unsplash as its guidelines require, without sharing personal information about you. The site’s fonts are hosted on our own server.',
-        privacy_p3c: 'Supabase hosts our database and file storage and acts as our data processor: it handles data only on our behalf and instructions. Uploaded wallpapers load directly from Supabase Storage, so, as with Unsplash, Supabase can see basic technical details such as your IP address when your browser requests them.',
-        privacy_p3b: 'Like most websites, our server may briefly process technical request data, such as your IP address, to deliver pages and prevent abuse. We don’t use it to track you or build a profile.',
-        privacy_h4: 'Your rights and contact',
-        privacy_p4: 'Clear this site’s data in your browser at any time to erase everything stored locally. For any privacy question, use the Contact Us form on this page.',
-        privacy_p4b: 'You can ask us at any time to delete your submitted messages or uploaded wallpapers, using the contact email in the Impressum (linked in the footer). You also have the right to access and correct your data and to lodge a complaint with a data protection authority.'
+        impressum_note: "Legally binding German version, with an English courtesy translation (§ 5 DDG).",
+        pp_binding: "The German version is the legally binding one (switch the site language to DE).",
+        pp_h_ctrl: "1. Controller",
+        pp_ctrl: "The controller within the meaning of the GDPR is:",
+        pp_h_local: "2. Data stored on your device",
+        pp_h_host: "3. Hosting (Render)",
+        pp_host1: "This website and its server software are hosted by Render Services, Inc., USA (“Render”). When you visit the site, Render’s servers automatically process technical server log files, which can include your IP address, the date and time of the request, the requested URL, the HTTP status code, the amount of data transferred and browser and operating system details (user agent). These log files are stored only temporarily.",
+        pp_host2: "Purpose: delivering the site, stability and security, error analysis and defence against attacks and abuse. Legal basis: Art. 6(1)(f) GDPR (legitimate interest in secure and efficient operation). We have a data processing agreement with Render under Art. 28 GDPR. We do not use the data to track you or to build profiles.",
+        pp_h_db: "4. Database and storage (Supabase)",
+        pp_db_upload: "Uploaded wallpapers: if you upload a wallpaper, we store the image file, title, description and technical details (e.g. dimensions, preview images) with Supabase. Uploads are published only after review; approved uploads are visible to all visitors. Legal basis: Art. 6(1)(b) GDPR, insofar as the processing is necessary to provide the upload function you use, and Art. 6(1)(f) GDPR, insofar as we store data to secure operations, prevent abuse and enforce legal claims (e.g. after a report of unlawful content). Please upload only images you have the rights to, without recognisable people or other personal data of third parties, and remove image metadata (EXIF, e.g. location) beforehand.",
+        pp_db_contact: "Contact messages: if you send a message through the contact form, we receive the name and message text you enter and, where applicable, the time of sending. The message is stored in the Supabase database solely to process and answer your inquiry. Legal basis: Art. 6(1)(b) GDPR where your inquiry concerns a contract or pre-contractual measures, otherwise Art. 6(1)(f) GDPR (legitimate interest in handling inquiries). Providing this data is voluntary. Please do not include sensitive data in your message.",
+        pp_db_direct: "Approved uploaded wallpapers are loaded by your browser directly from Supabase Storage. For technical reasons Supabase therefore receives your IP address and browser details with each request. Legal basis: Art. 6(1)(f) GDPR (legitimate interest in displaying the images).",
+        pp_img_api: "Search results, photo details, the Wallpaper of the Day and download notifications are requested from the Unsplash API by our own server (backend proxy), not by your browser. Your IP address, user agent and other browser metadata are therefore not passed on to the Unsplash API. Unsplash only sees our server’s requests, including the parameters needed for them (e.g. search terms or categories you use, without any link to you). Legal basis: Art. 6(1)(f) GDPR (legitimate interest in offering current photos without disclosing visitor data to the API).",
+        pp_img_cdn: "The photo files themselves, however, are loaded by your browser directly from Unsplash’s image servers (possibly via content delivery providers), also when you download a photo. In this case Unsplash receives technical data such as your IP address, browser details and the time of the request, and may process it in the USA in line with its own privacy policy (unsplash.com/privacy). Legal basis: Art. 6(1)(f) GDPR (legitimate interest in displaying and providing the photos you request).",
+        pp_ext: "The site links to external services (e.g. Ko-fi and Unsplash photographer profiles). These open in a new tab and receive your data only once you follow the link; their own privacy policies apply.",
+        pp_rights: "Under the GDPR you have the following rights, which you can exercise using the contact details above:",
+        pp_r1: "Access to your stored data (Art. 15 GDPR)",
+        pp_r2: "Rectification of inaccurate data (Art. 16 GDPR)",
+        pp_r4: "Restriction of processing (Art. 18 GDPR)",
+        pp_r5: "Data portability (Art. 20 GDPR)",
+        pp_r6: "Complaint to a data protection supervisory authority, in particular in the member state of your habitual residence, place of work or the place of the alleged infringement (Art. 77 GDPR)",
+        pp_object: "Right to object (Art. 21 GDPR): you may object at any time, on grounds relating to your particular situation, to processing based on Art. 6(1)(f) GDPR. We will then stop the processing unless we can demonstrate compelling legitimate grounds that override your interests, or the processing serves the establishment, exercise or defence of legal claims.",
+        // ---- optional account + privacy policy update (paste at the END of TRANSLATIONS.en) ----
+        auth_signin: "Sign In",
+        auth_signup: "Sign Up",
+        auth_signout: "Sign Out",
+        auth_account: "Account",
+        auth_manage: "Account & sync",
+        auth_title_signin: "Sign in",
+        auth_title_signup: "Create account",
+        auth_title_forgot: "Reset password",
+        auth_title_recovery: "Choose a new password",
+        auth_title_account: "Your account",
+        auth_lead: "Optional: sign in to sync your favorites across devices. Browsing and downloading always stay free, without an account.",
+        auth_google: "Continue with Google",
+        auth_facebook: "Continue with Facebook",
+        auth_x: "Continue with X",
+        auth_or: "or with email",
+        auth_email: "Email",
+        auth_password: "Password",
+        auth_new_password: "New password",
+        auth_to_signup: "No account yet? Sign up",
+        auth_to_signin: "Already have an account? Sign in",
+        auth_forgot: "Forgot password?",
+        auth_forgot_lead: "Enter your email address and we will send you a link to reset your password.",
+        auth_send_link: "Send reset link",
+        auth_save_pw: "Save new password",
+        auth_back: "Back to sign in",
+        auth_legal: "Your email is only used to sign in and sync your favorites.",
+        auth_sync_on: "Favorites sync is on.",
+        auth_account_hint: "Hearts you add or remove on this device are saved to your account and show up on your other devices.",
+        auth_delete_h: "Delete account",
+        auth_delete_text: "This permanently deletes your account, your email address and all favorites stored in the cloud. Favorites saved on this device are kept. This cannot be undone.",
+        auth_delete_btn: "Delete account…",
+        auth_delete_confirm: "Really delete your account? This cannot be undone.",
+        auth_delete_yes: "Yes, delete permanently",
+        auth_cancel: "Cancel",
+        auth_deleted: "Your account has been deleted.",
+        auth_welcome: "Signed in. Your favorites are now synced.",
+        auth_signed_out: "You have been signed out.",
+        auth_check_email: "Almost done! Check your inbox and confirm your email address to finish signing up.",
+        auth_reset_sent: "If an account exists for this address, a reset link is on its way.",
+        auth_pw_updated: "Your password has been updated.",
+        auth_err_generic: "Something went wrong. Please try again.",
+        auth_err_email: "Please enter a valid email address.",
+        auth_err_pw_short: "Your password must be at least 8 characters long.",
+        auth_err_credentials: "Email or password is incorrect.",
+        auth_err_unconfirmed: "Please confirm your email address first (check your inbox).",
+        auth_err_rate: "Too many attempts. Please wait a few minutes and try again.",
+        auth_err_weak: "This password is too weak. Please choose a longer, less common one.",
+        auth_err_network: "No connection. Please check your internet and try again.",
+        auth_err_oauth: "Sign-in was cancelled or failed. Please try again.",
+        auth_err_link: "This link is invalid or has expired. Please request a new one.",
+        auth_err_sync: "Could not sync your favorites. We will retry automatically.",
+        auth_err_unavailable: "Accounts are currently unavailable.",
+        auth_err_delete: "Could not delete your account. Please try again or contact us.",
+        pp_updated: "Last updated: December 2026",
+        pp_lead: "Short version: no ads, no analytics and no tracking cookies. An account is optional and is only used to sync your favorites across your devices; browsing and downloading work without one. We only process the data described below.",
+        pp_local: "To provide the functions you ask for, the site uses your browser’s local storage, session storage and cache for your favorites, your theme, language and orientation choices, a short-lived color cache and offline files (service worker). Except for the login session described in section 5, this data stays on your device and is not sent to us. If you sign in, your browser also keeps a login session token in local storage so that you stay signed in, plus a small queue of favorites changes that have not been uploaded yet. Access to this data is based on § 25 (2) no. 2 TDDDG (strictly necessary for a service you explicitly request). You can delete it at any time in your browser settings. The site’s fonts are loaded from our own server.",
+        pp_db_intro: "We use Supabase Inc., USA (“Supabase”) for our database, file storage and optional user accounts. Supabase processes data on our behalf under a data processing agreement (Art. 28 GDPR).",
+        pp_h_acct: "5. Optional user account (Supabase Auth)",
+        pp_acct_intro: "You can use Green Wings without an account. If you want your favorites to be available on several devices, you can create an account or sign in. Browsing, searching and downloading are free and never require an account.",
+        pp_acct_data: "Data we process for an account: your email address, a unique user ID, the time of sign-up and last sign-in, the sign-in method used and, for email sign-up, your password in hashed form (never in plain text). We also store your favorites in the cloud: for each wallpaper you mark as a favorite, its identifier, title, image links and credit information, linked to your user ID. Accounts and cloud favorites are stored by Supabase on our behalf (see section 4).",
+        pp_acct_basis: "Purpose and legal basis: creating and operating your account and syncing your favorites between your devices (Art. 6(1)(b) GDPR, performance of the agreement for the account function you request). Technical security logs of the sign-in process (e.g. IP address and time, to prevent abuse and brute-force attacks) are processed under Art. 6(1)(f) GDPR. Providing this data is voluntary; without an account only the sync function is unavailable.",
+        pp_acct_oauth: "Sign-in with Google or X: if you choose one of these providers, you are redirected to the provider’s sign-in page and log in there under its terms. The provider passes on to us your email address and the basic profile data you release (such as your name and a user ID); we never receive your password. We do not request more than is needed to sign you in and we do not post anything on your behalf. The provider processes your data as an independent controller under its own privacy policy (Google: policies.google.com/privacy, X: x.com/en/privacy) and learns that you are signing in to Green Wings. Supabase stores the profile data the provider releases (e.g. name, avatar link) in your user record; in the interface we only show your email address or its initial.",
+        pp_acct_mail: "Emails: for sign-up confirmation and password reset we send you system emails through our authentication system (where applicable via an email delivery service we have engaged). We do not send newsletters or advertising.",
+        pp_acct_delete: "Deleting your account: you can delete your account yourself at any time in the app (account menu, “Delete account”). Your account, your email address and all cloud favorites are then deleted. Favorites stored locally on your device stay there until you clear your browser data. You can also ask us to delete your account.",
+        pp_h_img: "6. Photos from Unsplash",
+        pp_h_ext: "7. External links",
+        pp_h_third: "8. Transfers to third countries",
+        pp_h_ret: "9. Storage period",
+        pp_h_rights: "10. Your rights",
+        pp_h_misc: "11. Obligation to provide data, automated decisions",
+        pp_third: "Render, Supabase and Unsplash are based in the USA or use service providers in third countries, so personal data may be processed outside the EU/EEA. According to its own statements, Render Services, Inc. is certified under the EU-US Data Privacy Framework (adequacy decision, Art. 45 GDPR), and its data processing agreement additionally contains standard contractual clauses (Art. 46(2)(c) GDPR). For Supabase, including user accounts and cloud favorites, transfers to third countries are based on the European Commission’s standard contractual clauses (Implementing Decision (EU) 2021/914) in the data processing agreement. If you sign in with Google or X, these providers process your data under their own privacy policies, possibly also outside the EU/EEA. Where your browser loads photos directly from Unsplash, the connection is made at your browser’s request and Unsplash’s own privacy policy applies.",
+        pp_ret: "Server log files are stored only temporarily and then deleted automatically. Contact messages are deleted once your inquiry has been dealt with and no statutory retention duties apply. Uploaded wallpapers are stored until we remove them or you ask for deletion. Account data (email address, user ID, sign-in data) and cloud favorites are stored until you delete your account and are removed when you do; technical sign-in logs are kept only for a limited period required for security.",
+        pp_r3: "Erasure (Art. 17 GDPR); for your account also directly in the app via “Delete account”",
+        pp_misc: "Processing server log data is technically necessary to operate the site. Entering data in the contact form, when uploading or when creating an account is voluntary; without it we cannot answer your message, provide the upload function or sync your favorites across devices. There is no automated decision-making, including profiling.",
+
 
     },
-    ar: {
-        doc_title: 'Green Wings - خلفيات عالية الدقة',
-        no_results: 'عذراً، لم نتمكن من العثور على أي نتائج لعملية البحث هذه. يرجى تجربة كلمات أخرى.',
-        meta_desc: 'خلفيات طبيعية مجانية عالية الدقة: جبال وغابات ومحيطات.',
-        lang_aria: 'اللغة',
-        nav_aria: 'التنقل الرئيسي',
-        nav_home: 'الرئيسية',
-        nav_forests: 'الغابات',
-        nav_mountains: 'الجبال',
-        nav_oceans: 'المحيطات',
-        nav_favorites: 'المفضلة',
-        search_placeholder: 'ابحث عن خلفيات...',
-        search_aria: 'ابحث عن خلفيات',
-        menu: 'القائمة',
-        detail_dimensions: 'الأبعاد',
-        detail_quality: 'الجودة',
-        search_btn: 'بحث',
-        footer_impressum: 'Impressum',
-        impressum_title: 'البيانات القانونية (\u2066Impressum\u2069)',
-        impressum_note: 'يُعرض باللغتين الألمانية والإنجليزية وفق متطلبات القانون الألماني (\u2066§ 5 DDG\u2069).',
-        theme_to_light: 'التبديل إلى الوضع الفاتح',
-        theme_to_dark: 'التبديل إلى الوضع الداكن',
-        upload: 'رفع',
-        upload_choose: 'اختر خلفية (مثال: \u2066Alps Mountain.jpg\u2069)',
-        upload_title_ph: 'عنوان الخلفية',
-        upload_title_aria: 'عنوان الخلفية',
-        upload_desc_ph: 'وصف قصير',
-        upload_desc_aria: 'وصف قصير',
-        upload_submit: 'رفع وإرسال',
-        upload_note: 'تُنشر الصور المرفوعة بعد مراجعة سريعة.',
-        hero_title: 'اجعل جمال الطبيعة على شاشتك',
-        hero_desc: 'اكتشف وحمّل آلاف الخلفيات المجانية عالية الدقة للجبال المهيبة والغابات الغامضة.',
-        section_latest: 'أحدث خلفيات الطبيعة',
-        section_favorites: 'مفضلتك',
-        results_for: 'نتائج “{q}”',
-        orient_aria: 'الاتجاه',
-        orient_all: 'الكل',
-        orient_landscape: 'أفقي',
-        orient_portrait: ' عمودي',
-        card1_title: 'أشعة الشمس بين الأشجار',
-        card1_desc: 'تصوير مذهل لغابات الأمازون المطيرة الكثيفة.',
-        card2_title: 'قمم جبال الألب',
-        card2_desc: 'خلفية جبلية خلابة مكسوّة بالثلوج عند الغروب.',
-        card3_title: 'الوادي الأخضر الساحر',
-        card3_desc: 'بحيرة صافية كالبلّور تعكس طبيعة نيوزيلندا النقية.',
-        dl_full: 'تنزيل بالحجم الكامل',
-        dl_screen: 'تنزيل لشاشتي (\u2066{w}×{h}\u2069)',
-        dl_original: 'تنزيل النسخة الأصلية',
-        downloading: 'جارٍ التنزيل...',
-        dl_ok: 'تم التنزيل بنجاح! يمكنك الآن تعيينه كخلفية لجهازك من مجلد التنزيلات.',
-        dl_fail: 'فشل التنزيل، لذلك فُتحت الصورة في تبويب جديد. اضغط مطولًا أو انقر بزر الفأرة الأيمن عليها لحفظها.',
-        load_more: 'عرض المزيد',
-        loading: 'جارٍ التحميل...',
-        try_again: 'حاول مرة أخرى',
-        contact_title: 'اتصل بنا',
-        contact_sub: 'لديك ملاحظات أو طلب خلفية؟ أرسل لنا رسالة.',
-        name_ph: 'اكتب اسمك هنا',
-        name_aria: 'اسمك',
-        msg_ph: 'اكتب رسالتك هنا',
-        photo_missing: 'هذه الصورة لم تعد متاحة.',
-        wotd_title: 'خلفية اليوم',
-        wotd_view: 'عرض الخلفية',
-        wotd_open_aria: 'فتح خلفية اليوم: {title}',
-        msg_aria: 'رسالتك',
-        send_btn: 'أرسل الآن!',
-        footer: 'صُنع بحب لعشّاق الطبيعة 2026 | Green Wings Wallpapers',
-        modal_aria: 'معاينة الخلفية',
-        close_preview: 'إغلاق المعاينة',
-        prev_wp: 'الخلفية السابقة',
-        next_wp: 'الخلفية التالية',
-        back_top: 'العودة إلى الأعلى',
-        fav_add: 'إضافة إلى المفضلة',
-        fav_remove: 'إزالة من المفضلة',
-        photo_by: 'تصوير {name} على {site}',
-        by_name: 'بواسطة {name}',
-        unknown: 'غير معروف',
-        wp_default: 'خلفية طبيعية',
-        wp_untitled: 'خلفية بدون عنوان',
-        sub_favorite: 'مفضلة',
-        sub_uploaded: 'رفعها أحد زوار Green Wings',
-        empty_search_h: 'لم يتم العثور على خلفيات',
-        empty_search_t: 'لم نجد نتائج مطابقة لبحثك. جرّب كلمة إنجليزية مثل "forest" أو "mountains" أو "ocean" أو "sunset".',
-        empty_fav_h: 'لا توجد مفضلة بعد',
-        empty_fav_t: 'اضغط على القلب في أي خلفية لحفظها هنا.',
-        err_more: 'تعذّر تحميل المزيد من الخلفيات.',
-        err_server: 'فشل تحميل الصور من الخادم.',
-        err_generic: 'عذرًا، تعذّر تحميل الصور حاليًا.',
-        no_more: 'لا توجد خلفيات أخرى لهذا البحث.',
-        enter_keyword: 'الرجاء إدخال كلمة للبحث!',
-        fill_contact: 'الرجاء إدخال اسمك ورسالتك أولًا!',
-        contact_ok: 'شكرًا لك! تم إرسال رسالتك وسنعاود الاتصال بك قريبًا.',
-        contact_err: 'حدث خطأ أثناء إرسال رسالتك.',
-        server_err: 'تعذّر الاتصال بالخادم؛ تأكد من أنه يعمل.',
-        upload_pick: 'الرجاء اختيار صورة لرفعها.',
-        upload_type: 'يمكن رفع صور JPG أو PNG أو WEBP فقط.',
-        upload_big: 'الصورة كبيرة جدًا (الحد الأقصى 10 ميغابايت).',
-        uploading: 'جارٍ الرفع...',
-        upload_fail: 'فشل الرفع',
-        upload_ok: 'شكرًا لك! تم رفع خلفيتك وستظهر بعد مراجعتها.',
-        upload_generic: 'حدث خطأ أثناء الرفع.',
-        fav_storage: 'تعذّر حفظ المفضلة (التخزين غير متاح).',
-        share_link: 'نسخ الرابط',
-        link_copied: 'تم نسخ الرابط',
-        // Quick filter pills
-        cat_aria: 'الفئات',
-        cat_all: 'الكل',
-        cat_forests: 'غابات',
-        cat_mountains: 'جبال',
-        cat_nature: 'طبيعة',
-        cat_sky: 'سماء',
-        cat_water: 'مياه',
-        cat_oceans: 'محيطات',
-        cat_minimal: 'بسيط',
-        cat_night: 'ليلي',
-        cat_abstract: 'تجريدي',
-        // Dominant color filter
-        color_aria: 'التصفية حسب اللون',
-        color_all: 'كل الألوان',
-        color_green: 'أخضر',
-        color_black: 'أسود',
-        color_white: 'أبيض',
-        color_blue: 'أزرق',
-        color_orange: 'برتقالي',
-        color_purple: 'بنفسجي',
-        color_neutral: 'محايد / ترابي',
-        color_none: 'لا توجد خلفيات بهذا اللون حتى الآن. جرّب لونًا آخر.',
-        color_no_more: 'لا توجد خلفيات أخرى بهذا اللون لهذا البحث.',
 
-        // التذييل، حول الموقع، الخصوصية، الدعم
-        footer_nav_aria: 'التذييل',
-        footer_about: 'حول الموقع',
-        footer_privacy: 'سياسة الخصوصية',
-        support_btn: 'ادعمني بقهوة',
-        support_aria: 'ادعمني بقهوة على \u2066Ko-fi\u2069 (يفتح في تبويب جديد)',
-        info_close: 'إغلاق',
-        about_title: 'حول \u2066Green Wings\u2069',
-        about_lead: '\u2066Green Wings Wallpapers\u2069 موقع سريع يحترم خصوصيتك، يضم خلفيات منتقاة بدقة 4K للطبيعة والمشاهد الجمالية: غابات وجبال ومحيطات وسماء هادئة ومناظر بسيطة.',
-        about_h_found: 'ماذا ستجد هنا',
-        about_f1: 'خلفيات مجانية عالية الدقة، تُنزَّل بحجم يناسب شاشتك.',
-        about_f2: 'أدوات مدمجة: \u2066Gradient Studio\u2069 لصنع خلفيات متدرجة بألوانك، وأداة تمويه الخلفية، وخلفية اليوم.',
-        about_f3: 'بحث ومرشحات للألوان والاتجاه، ومفضلة تُحفظ على جهازك.',
-        about_f4: 'وضع داكن وفاتح، وواجهة بالعربية والإنجليزية، ودعم العمل دون اتصال كتطبيق قابل للتثبيت.',
-        about_h_credits: 'حقوق الصور',
-        about_credits: 'تأتي معظم الصور من \u2066Unsplash\u2069 وتُنسب إلى مصوّريها. ويمكن للزوار أيضًا رفع خلفياتهم، وتُنشر بعد مراجعة سريعة.',
-        privacy_title: 'سياسة الخصوصية',
-        privacy_updated: 'آخر تحديث: نوفمبر 2026',
-        privacy_lead: 'باختصار: يحترم \u2066Green Wings\u2069 خصوصيتك. لا توجد حسابات ولا إعلانات ولا أدوات تحليل ولا ملفات تعريف ارتباط للتتبع، ولا نجمع أي بيانات شخصية عنك أثناء التصفح.',
-        privacy_h1: 'ما يبقى على جهازك',
-        privacy_p1: 'لكي يعمل الموقع بشكل سليم، يستخدم التخزين المحلي وذاكرة التخزين المؤقت في متصفحك لحفظ مفضلتك، واختياراتك للمظهر واللغة والاتجاه، وذاكرة ألوان قصيرة الأمد، وملفات العمل دون اتصال التي تجعل التطبيق يفتح بسرعة. لا تغادر هذه البيانات جهازك أبدًا، ويمكنك مسحها في أي وقت من إعدادات المتصفح.',
-        privacy_h2: 'ما ترسله بإرادتك',
-        privacy_p2: 'إذا أرسلت رسالة عبر نموذج التواصل، فإننا نستلم اسمك ورسالتك. تُخزَّن في قاعدة بيانات مستضافة لدى \u2066Supabase\u2069 (\u2066PostgreSQL\u2069) للرد على استفسارك فقط، ولا تُشارك مع أي جهة خارجية لأغراض تسويقية.',
-        privacy_p2b: 'إذا رفعت خلفية، فإن ملف الصورة وبياناتها (العنوان والوصف والأبعاد) تُخزَّن لدى \u2066Supabase\u2069 (التخزين وقاعدة البيانات). تُنشر الصور المعتمدة بعد المراجعة، ويمكن لأي زائر رؤيتها.',
-        privacy_h3: 'البيانات التقنية والجهات الخارجية',
-        privacy_p3a: 'تُحمَّل الخلفيات من \u2066Unsplash\u2069، وكما هو الحال مع أي صورة مستضافة لدى جهة أخرى، قد ترى هذه الجهة بيانات تقنية أساسية مثل عنوان \u2066IP\u2069 عندما يطلب متصفحك الصورة. ويُحتسب عدد التنزيلات لدى \u2066Unsplash\u2069 وفق إرشاداتها دون مشاركة أي معلومات شخصية عنك. وخطوط الموقع مستضافة على خادمنا نفسه.',
-        privacy_p3c: 'تستضيف \u2066Supabase\u2069 قاعدة بياناتنا وملفاتنا وتعمل بصفتها معالِجًا للبيانات نيابةً عنا ووفق تعليماتنا فقط. وتُحمَّل الخلفيات المرفوعة مباشرة من \u2066Supabase Storage\u2069، لذلك قد ترى \u2066Supabase\u2069 عنوان \u2066IP\u2069 الخاص بك عندما يطلبها متصفحك، كما هو الحال مع \u2066Unsplash\u2069.',
-        privacy_p3b: 'وكما تفعل معظم المواقع، قد يعالج خادمنا بيانات الطلبات التقنية مثل عنوان \u2066IP\u2069 لفترة وجيزة لتقديم الصفحات ومنع إساءة الاستخدام. ولا نستخدمها لتتبعك أو لبناء ملف عنك.',
-        privacy_h4: 'حقوقك والتواصل',
-        privacy_p4: 'يمكنك مسح بيانات هذا الموقع من متصفحك في أي وقت لحذف كل ما خُزّن محليًا. ولأي سؤال عن الخصوصية، استخدم نموذج «اتصل بنا» في هذه الصفحة.',
-        privacy_p4b: 'يمكنك في أي وقت طلب حذف رسائلك المرسلة أو خلفياتك المرفوعة عبر البريد الإلكتروني المذكور في صفحة \u2066Impressum\u2069 (الرابط في التذييل). ولك أيضًا الحق في الاطلاع على بياناتك وتصحيحها وتقديم شكوى إلى جهة حماية البيانات المختصة.'
-    }
 };
 
 function loadLang() {
@@ -347,16 +274,29 @@ function loadLang() {
         return LANGS.includes(v) ? v : 'en';
     } catch { return 'en'; }
 }
+const packLoads = {};
+function loadPack(code) {
+    if (TRANSLATIONS[code]) return Promise.resolve(true);
+    if (!packLoads[code]) {
+        packLoads[code] = fetch(`/static/i18n/${code}.json?v3`)       // bump when a file changes (sw.js SHELL_ASSETS too)
+            .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+            .then(pack => { TRANSLATIONS[code] = pack; return true; })
+            .catch(() => { delete packLoads[code]; return false; });   // offline / missing: stay on the current language
+    }
+    return packLoads[code];
+}
 
 let lang = loadLang();
 
 // t('key', { name: 'x' }) -> translated string ({name} placeholders replaced). Falls back to English, then to the key.
 function t(key, vars) {
+    window.GW_I18N = { t: (key, vars) => t(key, vars), get lang() { return lang; } };
     let s = (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]);
     if (s === undefined) s = TRANSLATIONS.en[key];
     if (s === undefined) s = key;
     if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
     return s;
+
 }
 
 // Translates every [data-i18n] / [data-i18n-attr] element inside `root`.
@@ -493,6 +433,15 @@ function unsplashLink(url) {
         Object.entries(UTM).forEach(([k, v]) => u.searchParams.set(k, v));
         return u.toString();
     } catch { return null; }
+}
+
+function trackDownload(photoId, downloadLocation) {
+    if (!photoId) return;
+    fetch(`/api/photos/${encodeURIComponent(photoId)}/download`, {
+        method: 'POST', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ download_location: downloadLocation || null })
+    }).catch(() => {});
 }
 
 /* ---------- smart download: sized for THIS device's screen ---------- */
@@ -924,7 +873,7 @@ function paintTitles() {
 
     if (currentView === 'search') {
         const key = QUERY_LABELS[currentQuery];
-        const shown = lang === 'ar' && key ? t(key) : currentQuery;
+        const shown = lang !== 'en' && key ? t(key) : currentQuery;
         title = t('results_for', { q: '\u2068' + shown + '\u2069' });   // isolates keep Latin keywords tidy in RTL
         docTitle = `${shown} – ${t('doc_title')}`;
     } else if (currentView === 'favorites') {
@@ -1150,8 +1099,9 @@ if (AUTO_LOAD && loadSentinel) {
 if (orientationBar) {
     orientationBar.addEventListener('click', e => {
         const btn = e.target.closest('button[data-orientation]');
-        if (!btn || btn.dataset.orientation === orientation) return;
-        orientation = btn.dataset.orientation;
+        if (!btn) return;
+        // Clicking the active button switches the filter off again ('any').
+        orientation = btn.dataset.orientation === orientation ? 'any' : btn.dataset.orientation;
         storeOrientation();
         paintOrientation();
         if (currentView === 'search') {
@@ -1605,6 +1555,8 @@ function normalizeItem(item) {
             fullUrl: raw ? sizedUrl(raw, { w: lightboxWidth(), q: 80, fm: 'jpg', fit: 'max' }) : regular,
             rawUrl: raw,
             downloadUrl: raw || regular,
+            // Unsplash requires this URL to report a download; the server validates its exact shape again.
+            downloadLocation: typeof item.download_location === 'string' ? item.download_location : '',
             photoId: item.id,
             title: capitalize(item.description) || t('wp_default'),
             authorName: item.user?.name,
@@ -1770,6 +1722,8 @@ function initStaticCards() {
         const dl = card.querySelector('.download-btn');
         if (img) {
             const src = img.getAttribute('src');
+            const fav = card.querySelector('.favorite-btn');
+            if (fav) fav.setAttribute('data-src', src);
             card.dataset.key = src;
             wallpaperRegistry.set(src, {
                 imageUrl: src,
@@ -1806,12 +1760,6 @@ async function loadUploadedWallpapers() {
 /* ---------- download handling ---------- */
 
 const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
-
-// Unsplash API guidelines: report every download (the server holds the API key).
-function trackDownload(photoId) {
-    if (!photoId) return;
-    fetch(`/api/photos/${encodeURIComponent(photoId)}/download`, { method: 'POST', keepalive: true }).catch(() => {});
-}
 
 document.addEventListener('click', async function (e) {
     const button = e.target.closest('.download-btn');
@@ -1870,12 +1818,15 @@ document.addEventListener('click', async function (e) {
         document.body.removeChild(a);
         URL.revokeObjectURL(blobUrl);
 
-        trackDownload(photoId);
+        // in the click handler, both calls:
+        const cur = lbItems[lbIndex];
+        trackDownload(photoId, cur && cur.photoId === photoId ? cur.downloadLocation : '');
         showToast(t('dl_ok'));
     } catch (error) {
         console.error('Download failed:', error);
         window.open(imageUrl, '_blank', 'noopener');
-        trackDownload(photoId);
+        const cur = lbItems[lbIndex];
+        trackDownload(photoId, cur && cur.photoId === photoId ? cur.downloadLocation : '');
         showToast(t('dl_fail'), true);
     } finally {
         // Re-translate from the key (in case the language was switched while downloading).
@@ -2337,14 +2288,20 @@ function toggleFavorite(imageSrc) {
     const key = photoKey(imageSrc);
     const list = [...favorites];
     const index = list.findIndex(f => photoKey(f.imageUrl) === key);
+    let addedMeta = null;
 
     if (index === -1) {
         const meta = wallpaperRegistry.get(imageSrc) || normalizeItem(imageSrc);
-        if (meta) list.push(meta);
+        if (meta) { list.push(meta); addedMeta = meta; }
     } else {
         list.splice(index, 1);
     }
     saveFavorites(list);
+
+    // auth.js listens: signed-in visitors get the change written to their account. Guests: nothing happens.
+    if (index !== -1 || addedMeta) {
+        document.dispatchEvent(new CustomEvent('gw:favtoggle', { detail: { key, added: !!addedMeta, meta: addedMeta } }));
+    }
 
     if (lightboxOpen()) paintDetailFavorite();
 
@@ -2364,6 +2321,19 @@ function updateFavoriteButtons() {
         btn.setAttribute('aria-pressed', String(isFav));   // the heart fill is done in CSS now
     });
 }
+// ---- hooks for the optional account module (static/js/auth.js) ----
+window.GW_FAV = {
+    all: () => favorites.map(f => ({ ...f })),
+    key: photoKey,
+    // Replaces the whole list (used after a login merge or a cloud refresh). Does not fire 'gw:favtoggle'.
+    replace(list) {
+        saveFavorites((Array.isArray(list) ? list : []).map(normalizeItem).filter(Boolean));
+        if (lightboxOpen()) paintDetailFavorite();
+        if (currentView === 'favorites') showFavoritesPage(null);
+        else updateFavoriteButtons();
+    }
+};
+
 document.addEventListener('click', function (event) {
     const btn = event.target.closest('.favorite-btn, .detail-fav-btn');   // was only .favorite-btn
     if (!btn) return;
@@ -2443,7 +2413,7 @@ function paintLangButtons() {
 function applyLanguage() {
     const root = document.documentElement;
     root.lang = lang;
-    root.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    root.dir = RTL_LANGS.has(lang) ? 'rtl' : 'ltr';
 
     applyI18n(document);               // also re-translates the search placeholder, its aria-label, the button text, the card tooltips, the pill labels and the color swatch labels / tooltips
     paintLangButtons();
@@ -2456,28 +2426,26 @@ function applyLanguage() {
     updateFavoriteButtons();
     if (lightboxOpen()) renderDetailInfo();
     if (currentView === 'favorites') showFavoritesPage(null);   // re-render: favorites are local, no network needed
+    document.dispatchEvent(new CustomEvent('gw:langchange', { detail: { lang } }));
 }
 
-function setLanguage(next) {
+async function setLanguage(next) {
     if (!LANGS.includes(next) || next === lang) return;
+    if (!(await loadPack(next))) { showToast(t('server_err'), true); paintLangButtons(); return; }
     lang = next;
     try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage unavailable: works until reload */ }
     applyLanguage();
 }
 
-const langSwitcher = $('.lang-switcher');
-if (langSwitcher) {
-    langSwitcher.addEventListener('click', e => {
-        const btn = e.target.closest('.lang-btn');
-        if (btn) setLanguage(btn.dataset.lang);
-    });
-}
+const langSelect = $('#langSelect');                         // put next to the other DOM references
+function paintLangButtons() { if (langSelect) langSelect.value = lang; }   // replaces the old function
+if (langSelect) langSelect.addEventListener('change', () => setLanguage(langSelect.value));
 
 // Keep several open tabs in sync (favorites + language + theme).
 window.addEventListener('storage', e => {
     if (e.key === LANG_KEY) {
         const next = loadLang();
-        if (next !== lang) { lang = next; applyLanguage(); }
+         if (next !== lang) loadPack(next).then(ok => { if (ok) { lang = next; applyLanguage(); } });
     } else if (e.key === THEME_KEY) {
         const next = loadTheme();
         if (next !== theme) { theme = next; applyTheme(); }
@@ -2665,7 +2633,9 @@ Object.values(INFO_DIALOGS).forEach(dlg => {
     dlg.addEventListener('pointerdown', e => { pressedBackdrop = e.target === dlg; });
     dlg.addEventListener('click', e => { if (e.target === dlg && pressedBackdrop) dlg.close(); });
     dlg.addEventListener('close', () => {                // fires for Escape, buttons and backdrop alike
-        document.documentElement.classList.remove('info-lock');
+        // Another modal may still be open underneath (e.g. Privacy opened from inside the sign-in dialog):
+        // keep the page scroll-locked until the LAST one closes.
+        if (!document.querySelector('dialog[open]')) document.documentElement.classList.remove('info-lock');
         if (infoOpener && infoOpener.isConnected) infoOpener.focus();
         infoOpener = null;
     });
@@ -2683,17 +2653,20 @@ document.addEventListener('click', e => {
 
 /* ---------- init ---------- */
 
-applyTheme();          // saved theme (localStorage) -> data-theme + browser UI color; theme-init.js already did the first paint
-applyLanguage();       // saved language (localStorage) -> dir/lang + all static texts, BEFORE the static cards are registered
-paintOrientation();
-initStaticCards();
-updateFavoriteButtons();
-loadUploadedWallpapers();
-loadFeatured()
-applyUrlState(true);   // opens ?q=... / ?view=favorites / ?photo=ID links directly
-
-if (currentView === 'home') loadHomeMix();  // plain visit to "/" (no ?q= / ?view=)
-
+(async function init() {
+    if (!(await loadPack(lang))) lang = 'en';                // saved language unavailable: fall back to English
+    applyTheme();
+    applyLanguage();
+    paintOrientation();
+    initStaticCards();
+    updateFavoriteButtons();
+    loadUploadedWallpapers();
+    loadFeatured();
+    applyUrlState(true);
+    const infoName = new URLSearchParams(location.search).get('info');     // /?info=privacy
+    if (infoName && INFO_DIALOGS[infoName]) openInfo(infoName);
+    if (currentView === 'home') loadHomeMix();
+})();
 
 /* ---------- PWA: service worker ---------- */
 
@@ -2702,3 +2675,6 @@ if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* blocked / unsupported: the site works normally */ });
     });
 }
+
+
+

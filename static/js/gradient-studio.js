@@ -26,79 +26,54 @@
   const STRIP_PIXELS = 1 << 20;   // dither ~1 MP per slice, then yield to the UI
   const JPG_QUALITY = 0.95;
 
-  /* ------------------------------------------------------------------ */
-  /* i18n (self-contained EN / AR)                                       */
-  /* ------------------------------------------------------------------ */
-  const I18N = {
-    en: {
-      nav: 'Gradient Studio',
-      navShort: 'Gradients',
-      title: 'Gradient Studio',
-      close: 'Close',
-      preview: 'Gradient preview',
-      presets: 'Presets',
-      colors: 'Colors',
-      color: 'Color {n}',
-      third: 'Three colors',
-      random: 'Randomize',
-      angle: 'Angle',
-      size: 'Size',
-      myScreen: 'My Screen',
-      phone: 'Phone',
-      desktop: 'Desktop',
-      format: 'Format',
-      dither: 'Smooth banding',
-      download: 'Download',
-      working: 'Rendering…',
-      done: 'Download started',
-      error: 'Couldn’t create the image. Try a smaller size.'
-    },
-    ar: {
-      nav: 'استوديو التدرجات',
-      navShort: 'التدرجات',
-      title: 'استوديو التدرجات',
-      close: 'إغلاق',
-      preview: 'معاينة التدرج',
-      presets: 'قوالب جاهزة',
-      colors: 'الألوان',
-      color: 'اللون {n}',
-      third: 'ثلاثة ألوان',
-      random: 'عشوائي',
-      angle: 'الزاوية',
-      size: 'الحجم',
-      myScreen: 'شاشتي',
-      phone: 'الهاتف',
-      desktop: 'سطح المكتب',
-      format: 'الصيغة',
-      dither: 'تنعيم التدرج',
-      download: 'تنزيل',
-      working: 'جارٍ إنشاء الصورة…',
-      done: 'بدأ التنزيل',
-      error: 'تعذّر إنشاء الصورة. جرّب حجمًا أصغر.'
-    }
+  const EN = {
+    nav: 'Gradient Studio',
+    navShort: 'Gradients',
+    title: 'Gradient Studio',
+    close: 'Close',
+    preview: 'Gradient preview',
+    presets: 'Presets',
+    colors: 'Colors',
+    color: 'Color {n}',
+    third: 'Three colors',
+    random: 'Randomize',
+    angle: 'Angle',
+    size: 'Size',
+    myScreen: 'My Screen',
+    phone: 'Phone',
+    desktop: 'Desktop',
+    format: 'Format',
+    dither: 'Smooth banding',
+    download: 'Download',
+    working: 'Rendering…',
+    done: 'Download started',
+    error: 'Couldn’t create the image. Try a smaller size.',
+    preset_canopy: 'Emerald Canopy',
+    preset_aurora: 'Aurora Night',
+    preset_alpine: 'Alpine Sunset',
+    preset_ocean: 'Deep Ocean',
+    preset_moss: 'Misty Moss',
+    preset_meadow: 'Golden Meadow'
   };
 
-  const getLang = () =>
-    (document.documentElement.lang || '').toLowerCase().startsWith('ar') ? 'ar' : 'en';
-
   const t = (key, vars) => {
-    let s = (I18N[getLang()] || I18N.en)[key] ?? I18N.en[key] ?? key;
+    const full = 'gs_' + key;
+    let s = window.GW_I18N ? window.GW_I18N.t(full) : full;   // current language, then English from script.js
+    if (s === full) s = EN[key] ?? key;                       // not in any pack: module's own English
     if (vars) for (const v in vars) s = s.replace('{' + v + '}', vars[v]);
     return s;
   };
-
   /* ------------------------------------------------------------------ */
   /* Presets                                                             */
   /* ------------------------------------------------------------------ */
   const PRESETS = [
-    { id: 'canopy',  en: 'Emerald Canopy', ar: 'مظلة الزمرد',     angle: 160, colors: ['#0b3d2e', '#1f8a5b', '#a8e6a1'] },
-    { id: 'aurora',  en: 'Aurora Night',   ar: 'ليل الشفق',       angle: 210, colors: ['#0a1030', '#11806a', '#9b7bff'] },
-    { id: 'alpine',  en: 'Alpine Sunset',  ar: 'غروب الألب',      angle: 180, colors: ['#1e2a4a', '#c0576b', '#f4b26a'] },
-    { id: 'ocean',   en: 'Deep Ocean',     ar: 'المحيط العميق',   angle: 180, colors: ['#4fc3d9', '#0a5f80', '#021526'] },
-    { id: 'moss',    en: 'Misty Moss',     ar: 'طحلب ضبابي',      angle: 140, colors: ['#4a6a54', '#dce6dc'] },
-    { id: 'meadow',  en: 'Golden Meadow',  ar: 'المرج الذهبي',    angle: 20,  colors: ['#2f5d2a', '#9ab83c', '#f7d774'] }
+    { id: 'canopy',  angle: 160, colors: ['#0b3d2e', '#1f8a5b', '#a8e6a1'] },
+    { id: 'aurora',  angle: 210, colors: ['#0a1030', '#11806a', '#9b7bff'] },
+    { id: 'alpine',  angle: 180, colors: ['#1e2a4a', '#c0576b', '#f4b26a'] },
+    { id: 'ocean',   angle: 180, colors: ['#4fc3d9', '#0a5f80', '#021526'] },
+    { id: 'moss',    angle: 140, colors: ['#4a6a54', '#dce6dc'] },
+    { id: 'meadow',  angle: 20,  colors: ['#2f5d2a', '#9ab83c', '#f7d774'] }
   ];
-
   /* ------------------------------------------------------------------ */
   /* Resolution                                                          */
   /* ------------------------------------------------------------------ */
@@ -191,8 +166,7 @@
       if (attr) node.setAttribute(attr, s);
       else node.textContent = s;
     }
-    const lang = getLang();
-    for (const { name, p } of refs.presets) name.textContent = p[lang];
+    for (const { name, p } of refs.presets) name.textContent = t('preset_' + p.id);
   }
 
   function applyNav() {
@@ -338,9 +312,13 @@
     dlg.append(el('div', { class: 'gs-shell' }, head, el('div', { class: 'gs-body' }, stage, panel), foot));
 
     /* backdrop click + scroll lock bookkeeping */
-    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDialog(); });
+        /* backdrop click + scroll lock bookkeeping.
+       A drag that starts on a slider and merely ENDS on the backdrop must not close the dialog,
+       so the press itself has to have started on the backdrop (same rule as the info dialogs). */
+    let pressedBackdrop = false;
+    dlg.addEventListener('pointerdown', (e) => { pressedBackdrop = e.target === dlg; });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg && pressedBackdrop) closeDialog(); });
     dlg.addEventListener('close', () => document.documentElement.classList.remove('gs-lock'));
-
     document.body.append(dlg);
   }
 

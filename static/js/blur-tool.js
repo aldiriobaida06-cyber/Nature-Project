@@ -21,16 +21,7 @@
     const MAX_CANVAS_PIXELS = 16000000;   // iOS Safari canvas limit is ~16.7 MP
     const BACKDROP_W = 48;
 
-    Object.assign(TRANSLATIONS.en, {
-        blur_label: 'Background blur',
-        blur_aria: 'Blur amount',
-        dl_blur_fail: 'Could not create the blurred image. Please try again, or set the blur to 0.'
-    });
-    Object.assign(TRANSLATIONS.ar, {
-        blur_label: 'تمويه الخلفية',
-        blur_aria: 'درجة التمويه',
-        dl_blur_fail: 'تعذّر إنشاء الصورة المموّهة. حاول مرة أخرى أو اضبط التمويه على 0.'
-    });
+
     applyI18n(range.closest('.blur-tool') || document);
 
     // Safari has no ctx.filter: detect it (read-back test) and use a down/up-scale fallback.
@@ -242,7 +233,7 @@
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     }
 
-    async function downloadBlurred(button, blur) {
+        async function downloadBlurred(button, blur) {
         const meta = lbItems[lbIndex];
         const label = button.querySelector('.btn-label') || button;
         const originalText = label.textContent;
@@ -251,7 +242,8 @@
         try {
             const blob = await renderBlurredBlob(button, meta, blur);
             saveBlob(blob, `green-wings-${button.dataset.photoId || Date.now()}-blurred.jpg`);
-            trackDownload(button.dataset.photoId);
+            const photoId = button.dataset.photoId;
+            trackDownload(photoId, meta && meta.photoId === photoId ? meta.downloadLocation : '');
             showToast(t('dl_ok'));
         } catch (error) {
             console.error('Blurred download failed:', error);

@@ -15,7 +15,7 @@
     <!-- Self-hosted font (no connection to Google). The file must exist in static/fonts/ -->
     <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 
-    <link rel="stylesheet" href="/style_23.css?v88">
+    <link rel="stylesheet" href="/style_23.css?v94">
     <link rel="icon" href="data:,">
 </head>
 <body>
@@ -25,7 +25,7 @@
 <div id="top-sentinel" aria-hidden="true"></div>
 
 <header class="main-header">
-    <a href="/static" class="logo" id="logo-link">Green Wings</a>
+    <a href="/" class="logo" id="logo-link">Green Wings</a>
 
     <nav class="nav-links" aria-label="Main" data-i18n-attr="aria-label:nav_aria">
         <span class="upload-nav-icon" aria-hidden="true">
@@ -60,7 +60,7 @@
         <!-- A real <form>: the Search button, the Enter key and the phone keyboard's "search" key all
              submit it, and script.js handles that one submit event. action/name keep a no-JS submit
              working through the existing ?q= URL handling. -->
-        <form class="search-box" id="search-form" role="search" action="/static" method="get">
+        <form class="search-box" id="search-form" role="search" action="/" method="get">
             <input type="search" id="search-input" name="q" placeholder="Search wallpapers..." aria-label="Search wallpapers" enterkeyhint="search" autocomplete="off" autocapitalize="none" maxlength="100"
                    data-i18n-attr="placeholder:search_placeholder;aria-label:search_aria">
             <button type="submit" id="search-btn">
@@ -70,12 +70,16 @@
         </form>
 
         <!-- Language switcher: script.js handles the clicks (data-lang) -->
-        <div class="lang-switcher" role="group" aria-label="Language" data-i18n-attr="aria-label:lang_aria">
-            <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true" aria-label="English" title="English">EN</button>
-            <span class="lang-sep" aria-hidden="true"></span>
-            <button type="button" class="lang-btn" data-lang="ar" lang="ar" aria-pressed="false" aria-label="العربية" title="العربية">AR</button>
-        </div>
-
+        <div class="lang-switcher">
+    <select id="langSelect" class="lang-select" aria-label="Language" data-i18n-attr="aria-label:lang_aria">
+        <option value="en" lang="en">English</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="es" lang="es">Español</option>
+        <option value="fr" lang="fr">Français</option>
+        <option value="nl" lang="nl">Nederlands</option>
+        <option value="ar" lang="ar">العربية</option>
+    </select>
+</div>
         <!-- Dark / Light toggle: script.js handles the click and keeps aria-label + title translated.
              CSS shows the sun in Dark mode and the moon in Light mode. -->
         <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to light mode" title="Switch to light mode">
@@ -83,12 +87,42 @@
             <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
 
+        <div class="auth-slot" id="authSlot">
+            <button type="button" class="auth-signin-btn" id="authSignInBtn" aria-haspopup="dialog">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span class="auth-label" data-i18n="auth_signin">Sign In</span>
+            </button>
+
+            <!-- Shown by auth.js once signed in. Same <details> pattern as the existing Menu. -->
+            <details class="auth-user" id="authUser" hidden>
+                <summary class="auth-avatar-btn" aria-label="Account" title="Account" data-i18n-attr="aria-label:auth_account;title:auth_account">
+                    <span class="auth-avatar" id="authAvatar" aria-hidden="true">?</span>
+                </summary>
+                <div class="upload-popover menu-panel auth-panel">
+                    <p class="auth-panel-email" id="authEmail" dir="ltr"></p>
+                    <button type="button" class="menu-item" id="authManageBtn">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <span data-i18n="auth_manage">Account &amp; sync</span>
+                    </button>
+                    <button type="button" class="menu-item" id="authSignOutBtn">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        <span data-i18n="auth_signout">Sign Out</span>
+                    </button>
+                </div>
+            </details>
+        </div>
+
         <details class="upload-trigger-wrapper menu-wrapper">
     <summary class="menu-btn" aria-label="Menu" title="Menu" data-i18n-attr="aria-label:menu;title:menu">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
     </summary>
 
     <div class="upload-popover menu-panel">
+        <button type="button" class="menu-item menu-auth-item" id="menuAuth" aria-haspopup="dialog">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span id="menuAuthText" data-i18n="auth_signin">Sign In</span>
+        </button>
+
         <details class="menu-upload">
             <summary class="menu-item">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -130,7 +164,8 @@
 <main class="gallery-section">
     <div class="section-head">
         <!-- Text managed by script.js (changes with the current view: home / results / favorites) -->
-        <h2 class="section-title" id="section-title">Latest Nature Wallpapers</h2>
+
+        <h2 class="section-title" id="section-title">Discover Nature Wallpapers</h2>
 
         <!-- Shown by script.js on search results only -->
         <div class="orientation-filter" id="orientation-filter" role="group" aria-label="Orientation" data-i18n-attr="aria-label:orient_aria" hidden>
@@ -208,7 +243,7 @@
 
         <div class="card">
             <img src="/static/mountain.webp" alt="Alps Mountain Peaks" loading="lazy" decoding="async" data-i18n-attr="alt:card2_title">
-            <button type="button" class="card-open" data-i18n-attr="aria-label:card1_title;title:card1_title"></button>
+            <button type="button" class="card-open" data-i18n-attr="aria-label:card2_title;title:card2_title"></button>
 <button type="button" class="favorite-btn"></button>
             <div class="card-info">
                 <h3 data-i18n="card2_title" data-i18n-attr="title:card2_title">Alps Mountain Peaks</h3>
@@ -222,7 +257,7 @@
 
         <div class="card">
             <img src="/static/valley.webp" alt="Magical Green Valley" loading="lazy" decoding="async" data-i18n-attr="alt:card3_title">
-            <button type="button" class="card-open" data-i18n-attr="aria-label:card1_title;title:card1_title"></button>
+            <button type="button" class="card-open" data-i18n-attr="aria-label:card3_title;title:card3_title"></button>
 <button type="button" class="favorite-btn"></button>
             <div class="card-info">
                 <h3 data-i18n="card3_title" data-i18n-attr="title:card3_title">Magical Green Valley</h3>
@@ -250,12 +285,9 @@
     </div>
 </main>
 
-<section class="contact-section">
+<section class="contact-section" id="contact">
     <div class="contact-box">
         <h3 class="contact-title" data-i18n="contact_title">Contact Us</h3>
-        <section class="contact-section" id="contact">
-
-        </section>
         <p class="contact-subtitle" data-i18n="contact_sub">Have feedback or a wallpaper request? Send us a message.</p>
         <div class="contact-form">
             <input type="text" id="usernameInput" placeholder="Write your name here" aria-label="Your name" maxlength="80" autocomplete="name"
@@ -308,6 +340,131 @@
     </div>
 </dialog>
 
+<dialog class="info-dialog auth-dialog" id="authDialog" aria-labelledby="authTitle">
+    <div class="info-shell">
+        <div class="info-head">
+            <h2 id="authTitle" data-i18n="auth_title_signin">Sign in</h2>
+            <button type="button" class="info-close" data-info-close aria-label="Close" data-i18n-attr="aria-label:info_close">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+        </div>
+
+        <div class="info-body auth-body">
+            <p class="auth-status" id="authStatus" role="status" aria-live="polite" hidden></p>
+
+            <!-- VIEW: sign in / sign up (auth.js switches the labels) -->
+            <section class="auth-view" data-auth-view="signin">
+                <p class="auth-lead" data-i18n="auth_lead">Optional: sign in to sync your favorites across devices. Browsing and downloading always stay free, without an account.</p>
+
+                <div class="auth-providers">
+                    <button type="button" class="auth-provider" data-provider="google">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg>
+                        <span data-i18n="auth_google">Continue with Google</span>
+                    </button>
+                    <button type="button" class="auth-provider" data-provider="facebook">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                        <span data-i18n="auth_facebook">Continue with Facebook</span>
+                    </button>
+                    <button type="button" class="auth-provider" data-provider="x">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                        <span data-i18n="auth_x">Continue with X</span>
+                    </button>
+                </div>
+
+                <div class="auth-divider" aria-hidden="true"><span data-i18n="auth_or">or with email</span></div>
+
+                <form class="auth-form" id="authForm" novalidate>
+                    <label class="auth-field">
+                        <span data-i18n="auth_email">Email</span>
+                        <input type="email" id="authEmailInput" name="email" autocomplete="email" inputmode="email"
+                               autocapitalize="none" spellcheck="false" maxlength="254" required>
+                    </label>
+                    <label class="auth-field">
+                        <span data-i18n="auth_password">Password</span>
+                        <input type="password" id="authPasswordInput" name="password" autocomplete="current-password"
+                               minlength="8" maxlength="72" required>
+                    </label>
+                    <button type="submit" class="auth-submit"><span id="authSubmitLabel" data-i18n="auth_signin">Sign In</span></button>
+                </form>
+
+                <div class="auth-links">
+                    <button type="button" class="auth-link" id="authToggleMode" data-i18n="auth_to_signup">No account yet? Sign up</button>
+                    <button type="button" class="auth-link" id="authForgotBtn" data-auth-goto="forgot" data-i18n="auth_forgot">Forgot password?</button>
+                </div>
+
+                <div class="auth-legal">
+                    <span data-i18n="auth_legal">Your email is only used to sign in and sync your favorites.</span>
+                    <button type="button" class="auth-link" data-info-open="privacy" aria-haspopup="dialog" data-i18n="footer_privacy">Privacy Policy</button>
+                </div>
+            </section>
+
+            <!-- VIEW: forgot password -->
+            <section class="auth-view" data-auth-view="forgot" hidden>
+                <p class="auth-lead" data-i18n="auth_forgot_lead">Enter your email address and we will send you a link to reset your password.</p>
+                <form class="auth-form" id="authForgotForm" novalidate>
+                    <label class="auth-field">
+                        <span data-i18n="auth_email">Email</span>
+                        <input type="email" id="authForgotEmail" autocomplete="email" inputmode="email"
+                               autocapitalize="none" spellcheck="false" maxlength="254" required>
+                    </label>
+                    <button type="submit" class="auth-submit"><span data-i18n="auth_send_link">Send reset link</span></button>
+                </form>
+                <div class="auth-links">
+                    <button type="button" class="auth-link" data-auth-goto="signin" data-i18n="auth_back">Back to sign in</button>
+                </div>
+            </section>
+
+            <!-- VIEW: choose a new password (opened by the link in the reset e-mail) -->
+            <section class="auth-view" data-auth-view="recovery" hidden>
+                <form class="auth-form" id="authRecoveryForm" novalidate>
+                    <label class="auth-field">
+                        <span data-i18n="auth_new_password">New password</span>
+                        <input type="password" id="authNewPassword" autocomplete="new-password" minlength="8" maxlength="72" required>
+                    </label>
+                    <button type="submit" class="auth-submit"><span data-i18n="auth_save_pw">Save new password</span></button>
+                </form>
+            </section>
+
+            <!-- VIEW: signed in -->
+            <section class="auth-view" data-auth-view="account" hidden>
+                <div class="auth-account-card">
+                    <span class="auth-avatar auth-avatar-lg" id="authAvatarLg" aria-hidden="true">?</span>
+                    <div class="auth-account-text">
+                        <p class="auth-account-email" id="authAccountEmail" dir="ltr"></p>
+                        <p class="auth-account-sync" data-i18n="auth_sync_on">Favorites sync is on.</p>
+                    </div>
+                </div>
+                <p class="auth-hint" data-i18n="auth_account_hint">Hearts you add or remove on this device are saved to your account and show up on your other devices.</p>
+                <button type="button" class="auth-secondary" id="authSignOutBtn2" data-i18n="auth_signout">Sign Out</button>
+
+                <div class="auth-danger">
+                    <h3 data-i18n="auth_delete_h">Delete account</h3>
+                    <p data-i18n="auth_delete_text">This permanently deletes your account, your email address and all favorites stored in the cloud. Favorites saved on this device are kept. This cannot be undone.</p>
+                    <button type="button" class="auth-danger-btn" id="authDeleteStart" data-i18n="auth_delete_btn">Delete account…</button>
+                    <div class="auth-confirm" id="authDeleteConfirm" hidden>
+                        <p class="auth-confirm-text" data-i18n="auth_delete_confirm">Really delete your account? This cannot be undone.</p>
+                        <div class="auth-confirm-actions">
+                            <button type="button" class="auth-danger-btn is-solid" id="authDeleteYes" data-i18n="auth_delete_yes">Yes, delete permanently</button>
+                            <button type="button" class="auth-secondary" id="authDeleteNo" data-i18n="auth_cancel">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="info-foot">
+            <button type="button" class="info-btn" data-info-close data-i18n="info_close">Close</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- =====================================================================
+     index.html: replace EVERYTHING from  <dialog class="info-dialog" id="privacyDialog" ...>
+     down to and including the closing  </dialog>  of #impressumDialog
+     with the two dialogs below. Leave #aboutDialog and #imageModal untouched.
+     (This also removes the stray "1) PRIVACY DIALOG ..." paste that ended up inside the Impressum dialog.)
+     ===================================================================== -->
+
 <dialog class="info-dialog" id="privacyDialog" aria-labelledby="privacyTitle">
     <div class="info-shell">
         <div class="info-head">
@@ -316,22 +473,72 @@
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
         </div>
-        <div class="info-body">
-            <p class="info-meta" data-i18n="privacy_updated">Last updated: November 2026</p>
-            <p class="info-lead" data-i18n="privacy_lead">Short version: Green Wings respects your privacy. There are no accounts, no ads, no analytics and no tracking cookies, and we don’t collect personal data about you as you browse.</p>
-            <h3 data-i18n="privacy_h1">What stays on your device</h3>
-            <p data-i18n="privacy_p1">To work properly, the site uses your browser’s local storage and cache for your favorites, your theme, language and orientation choices, a short-lived color cache, and the offline files that make the app load fast. This data never leaves your device, and you can clear it at any time in your browser settings.</p>
-            <h3 data-i18n="privacy_h2">What you choose to send</h3>
-            <p data-i18n="privacy_p2">If you send a message through the contact form, we receive your name and your message. They are stored in a database hosted by Supabase (PostgreSQL) solely to respond to your inquiry, and are never shared with third parties for marketing.</p>
-            <p data-i18n="privacy_p2b">If you upload a wallpaper, the image file and its details (title, description and dimensions) are stored with Supabase (Storage and Database). Approved uploads are published after review, so anyone can see them.</p>
-            <h3 data-i18n="privacy_h3">Technical data and third parties</h3>
-            <p data-i18n="privacy_p3a">Wallpapers are loaded from Unsplash. As with any image hosted elsewhere, Unsplash can see basic technical details such as your IP address when your browser requests a photo. Downloads are counted with Unsplash as its guidelines require, without sharing personal information about you. The site’s fonts are hosted on our own server.</p>
-            <p data-i18n="privacy_p3c">Supabase hosts our database and file storage and acts as our data processor: it handles data only on our behalf and instructions. Uploaded wallpapers load directly from Supabase Storage, so, as with Unsplash, Supabase can see basic technical details such as your IP address when your browser requests them.</p>
-            <p data-i18n="privacy_p3b">Like most websites, our server may briefly process technical request data, such as your IP address, to deliver pages and prevent abuse. We don’t use it to track you or build a profile.</p>
-            <h3 data-i18n="privacy_h4">Your rights and contact</h3>
-            <p data-i18n="privacy_p4">Clear this site’s data in your browser at any time to erase everything stored locally. For any privacy question, use the Contact Us form on this page.</p>
-            <p data-i18n="privacy_p4b">You can ask us at any time to delete your submitted messages or uploaded wallpapers, using the contact email in the Impressum (linked in the footer). You also have the right to access and correct your data and to lodge a complaint with a data protection authority.</p>
+
+        <div class="info-body info-legal">
+            <p class="info-meta" data-i18n="pp_updated" dir="auto">Last updated: November 2026</p>
+            <p class="info-lead" data-i18n="pp_lead" dir="auto">Short version: there are no accounts, no ads, no analytics and no tracking cookies. We only process the data described below.</p>
+            <p class="info-meta" data-i18n="pp_binding" dir="auto">The German version is the legally binding one (switch the site language to DE).</p>
+
+            <h3 data-i18n="pp_h_ctrl" dir="auto">1. Controller</h3>
+            <p data-i18n="pp_ctrl" dir="auto">The controller within the meaning of the GDPR is:</p>
+            <p dir="ltr">
+                [Full Name]<br>
+                [Street and House Number]<br>
+                [Postal Code and City, Germany]<br>
+                E-Mail: [Email]<br>
+                Telefon / Phone: [Phone Number]
+            </p>
+
+            <h3 data-i18n="pp_h_local" dir="auto">2. Data stored on your device</h3>
+            <p data-i18n="pp_local" dir="auto">To provide the functions you ask for, the site uses your browser’s local storage, session storage and cache for your favorites, your theme, language and orientation choices, a short-lived color cache and offline files (service worker). This data stays on your device and is not sent to us. Access to it is based on § 25 (2) no. 2 TDDDG. You can delete it at any time in your browser settings. The site’s fonts are loaded from our own server.</p>
+
+            <h3 data-i18n="pp_h_host" dir="auto">3. Hosting (Render)</h3>
+            <p data-i18n="pp_host1" dir="auto">This website and its server software are hosted by Render Services, Inc., USA (“Render”). When you visit the site, Render’s servers automatically process technical server log files, which can include your IP address, the date and time of the request, the requested URL, the HTTP status code, the amount of data transferred and browser and operating system details (user agent). These log files are stored only temporarily.</p>
+            <p data-i18n="pp_host2" dir="auto">Purpose: delivering the site, stability and security, error analysis and defence against attacks and abuse. Legal basis: Art. 6(1)(f) GDPR (legitimate interest in secure and efficient operation). We have a data processing agreement with Render under Art. 28 GDPR. We do not use the data to track you or to build profiles.</p>
+
+            <h3 data-i18n="pp_h_db" dir="auto">4. Database and storage (Supabase)</h3>
+            <p data-i18n="pp_db_intro" dir="auto">We use Supabase Inc., USA (“Supabase”) for our database and file storage. Supabase processes data on our behalf under a data processing agreement (Art. 28 GDPR).</p>
+            <p data-i18n="pp_db_upload" dir="auto">Uploaded wallpapers: if you upload a wallpaper, we store the image file, title, description and technical details (e.g. dimensions, preview images) with Supabase. Uploads are published only after review; approved uploads are visible to all visitors. Legal basis: Art. 6(1)(b) GDPR, insofar as the processing is necessary to provide the upload function you use, and Art. 6(1)(f) GDPR, insofar as we store data to secure operations, prevent abuse and enforce legal claims (e.g. after a report of unlawful content). Please upload only images you have the rights to, without recognisable people or other personal data of third parties, and remove image metadata (EXIF, e.g. location) beforehand.</p>
+            <p data-i18n="pp_db_contact" dir="auto">Contact messages: if you send a message through the contact form, we receive the name and message text you enter and, where applicable, the time of sending. The message is stored in the Supabase database solely to process and answer your inquiry. Legal basis: Art. 6(1)(b) GDPR where your inquiry concerns a contract or pre-contractual measures, otherwise Art. 6(1)(f) GDPR (legitimate interest in handling inquiries). Providing this data is voluntary. Please do not include sensitive data in your message.</p>
+            <p data-i18n="pp_db_direct" dir="auto">Approved uploaded wallpapers are loaded by your browser directly from Supabase Storage. For technical reasons Supabase therefore receives your IP address and browser details with each request. Legal basis: Art. 6(1)(f) GDPR (legitimate interest in displaying the images).</p>
+
+            <h3 data-i18n="pp_h_acct" dir="auto">5. Optional user account (Supabase Auth)</h3>
+            <p data-i18n="pp_acct_intro" dir="auto"></p>
+            <p data-i18n="pp_acct_data" dir="auto"></p>
+            <p data-i18n="pp_acct_oauth" dir="auto"></p>
+            <p data-i18n="pp_acct_basis" dir="auto"></p>
+            <p data-i18n="pp_acct_mail" dir="auto"></p>
+            <p data-i18n="pp_acct_delete" dir="auto"></p>
+
+            <h3 data-i18n="pp_h_img" dir="auto">5. Photos from Unsplash</h3>
+            <p data-i18n="pp_img_api" dir="auto">Search results, photo details, the Wallpaper of the Day and download notifications are requested from the Unsplash API by our own server (backend proxy), not by your browser. Your IP address, user agent and other browser metadata are therefore not passed on to the Unsplash API. Unsplash only sees our server’s requests, including the parameters needed for them (e.g. search terms or categories you use, without any link to you). Legal basis: Art. 6(1)(f) GDPR (legitimate interest in offering current photos without disclosing visitor data to the API).</p>
+            <p data-i18n="pp_img_cdn" dir="auto">The photo files themselves, however, are loaded by your browser directly from Unsplash’s image servers (possibly via content delivery providers), also when you download a photo. In this case Unsplash receives technical data such as your IP address, browser details and the time of the request, and may process it in the USA in line with its own privacy policy (unsplash.com/privacy). Legal basis: Art. 6(1)(f) GDPR (legitimate interest in displaying and providing the photos you request).</p>
+
+            <h3 data-i18n="pp_h_ext" dir="auto">6. External links</h3>
+            <p data-i18n="pp_ext" dir="auto">The site links to external services (e.g. Ko-fi and Unsplash photographer profiles). These open in a new tab and receive your data only once you follow the link; their own privacy policies apply.</p>
+
+            <h3 data-i18n="pp_h_third" dir="auto">7. Transfers to third countries</h3>
+            <p data-i18n="pp_third" dir="auto">Render, Supabase and Unsplash are based in the USA or use service providers in third countries, so personal data may be processed outside the EU/EEA. According to its own statements, Render Services, Inc. is certified under the EU-US Data Privacy Framework (adequacy decision, Art. 45 GDPR), and its data processing agreement additionally contains standard contractual clauses (Art. 46(2)(c) GDPR). For Supabase, transfers to third countries are based on the European Commission’s standard contractual clauses (Implementing Decision (EU) 2021/914) in the data processing agreement. Where your browser loads photos directly from Unsplash, the connection is made at your browser’s request and Unsplash’s own privacy policy applies.</p>
+
+            <h3 data-i18n="pp_h_ret" dir="auto">8. Storage period</h3>
+            <p data-i18n="pp_ret" dir="auto">Server log files are stored only temporarily and then deleted automatically. Contact messages are deleted once your inquiry has been dealt with and no statutory retention duties apply. Uploaded wallpapers are stored until we remove them or you ask for deletion.</p>
+
+            <h3 data-i18n="pp_h_rights" dir="auto">9. Your rights</h3>
+            <p data-i18n="pp_rights" dir="auto">Under the GDPR you have the following rights, which you can exercise using the contact details above:</p>
+            <ul class="info-list">
+                <li data-i18n="pp_r1" dir="auto">Access to your stored data (Art. 15 GDPR)</li>
+                <li data-i18n="pp_r2" dir="auto">Rectification of inaccurate data (Art. 16 GDPR)</li>
+                <li data-i18n="pp_r3" dir="auto">Erasure (Art. 17 GDPR)</li>
+                <li data-i18n="pp_r4" dir="auto">Restriction of processing (Art. 18 GDPR)</li>
+                <li data-i18n="pp_r5" dir="auto">Data portability (Art. 20 GDPR)</li>
+                <li data-i18n="pp_r6" dir="auto">Complaint to a data protection supervisory authority, in particular in the member state of your habitual residence, place of work or the place of the alleged infringement (Art. 77 GDPR)</li>
+            </ul>
+            <p data-i18n="pp_object" dir="auto">Right to object (Art. 21 GDPR): you may object at any time, on grounds relating to your particular situation, to processing based on Art. 6(1)(f) GDPR. We will then stop the processing unless we can demonstrate compelling legitimate grounds that override your interests, or the processing serves the establishment, exercise or defence of legal claims.</p>
+
+            <h3 data-i18n="pp_h_misc" dir="auto">10. Obligation to provide data, automated decisions</h3>
+            <p data-i18n="pp_misc" dir="auto">Processing server log data is technically necessary to operate the site. Entering data in the contact form or when uploading is voluntary; without it we cannot answer your message or provide the upload function. There is no automated decision-making, including profiling.</p>
         </div>
+
         <div class="info-foot">
             <button type="button" class="info-btn" data-info-close data-i18n="info_close">Close</button>
         </div>
@@ -347,23 +554,31 @@
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
         </div>
-        <div class="info-body">
-            <p class="info-meta" data-i18n="impressum_note">Shown in German and English, as required for German websites (§ 5 DDG).</p>
 
-            <!-- The legal text is German/English, so it stays left-to-right even when the site is in Arabic (RTL).
-                 REPLACE every [placeholder] below with your real details before going live. -->
-            <div dir="ltr">
+        <!-- The text MUST sit inside .info-body (it provides the padding, scrolling and spacing).
+             Before, it was a bare <div> in the shell, so nothing separated the paragraphs. -->
+        <div class="info-body info-legal">
+            <p class="info-meta" data-i18n="impressum_note" dir="auto">Legally binding German version, with an English courtesy translation (§ 5 DDG).</p>
+
+            <div class="info-doc" dir="ltr">
                 <h3>Angaben gemäß § 5 DDG / Information pursuant to § 5 DDG</h3>
                 <p>
                     [Full Name]<br>
-                    [Street Address]<br>
-                    [Postal Code &amp; City, Germany]
+                    [Street and House Number]<br>
+                    [Postal Code and City, Germany]
                 </p>
 
                 <h3>Kontakt / Contact</h3>
                 <p>
                     Telefon / Phone: [Phone Number]<br>
-                    E-Mail: [Email Address]
+                    E-Mail: [Email]
+                </p>
+
+                <h3>Verantwortlich für Inhalte nach § 18 Abs. 2 MStV / Responsible for content pursuant to § 18 (2) MStV</h3>
+                <p>
+                    [Full Name]<br>
+                    [Street and House Number]<br>
+                    [Postal Code and City, Germany]
                 </p>
 
                 <!-- Only if you have a VAT ID (USt-IdNr.). Delete this block if you don't (e.g. Kleinunternehmer):
@@ -371,19 +586,28 @@
                 <p>Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG: [VAT ID]</p>
                 -->
 
+                <h3>Verbraucherstreitbeilegung / Consumer dispute resolution</h3>
+                <p lang="de">Wir sind weder bereit noch verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen (§ 36 VSBG).</p>
+                <p lang="en">We are neither willing nor obliged to take part in dispute resolution proceedings before a consumer arbitration board (§ 36 VSBG).</p>
+
                 <h3>Haftung für Inhalte / Liability for content</h3>
-                <p lang="de">Wir erstellen die Inhalte dieser Website mit größtmöglicher Sorgfalt, übernehmen jedoch keine Gewähr für Richtigkeit, Vollständigkeit und Aktualität. Als Diensteanbieter sind wir nach § 7 Abs. 1 DDG für eigene Inhalte nach den allgemeinen Gesetzen verantwortlich. Nach den §§ 8 bis 10 DDG sind wir jedoch nicht verpflichtet, übermittelte oder gespeicherte fremde Informationen (z. B. von Besuchern hochgeladene Wallpaper) zu überwachen oder nach Umständen zu forschen, die auf eine rechtswidrige Tätigkeit hinweisen. Bei Bekanntwerden entsprechender Rechtsverletzungen entfernen wir die betroffenen Inhalte umgehend.</p>
-                <p lang="en">We create the content of this website with the greatest possible care but cannot guarantee that it is accurate, complete or up to date. As a service provider we are responsible for our own content under the general laws (§ 7 (1) DDG). Under §§ 8 to 10 DDG we are not obliged to monitor transmitted or stored third-party information (for example wallpapers uploaded by visitors) or to investigate circumstances indicating illegal activity. If we become aware of a legal violation, we will remove the content concerned without delay.</p>
+                <p lang="de">Als Diensteanbieter sind wir nach § 7 Abs. 1 DDG für eigene Inhalte auf diesen Seiten nach den allgemeinen Gesetzen verantwortlich. Nach den §§ 8 bis 10 DDG sind wir jedoch nicht verpflichtet, übermittelte oder gespeicherte fremde Informationen (z. B. von Besuchern hochgeladene Wallpaper) zu überwachen oder nach Umständen zu forschen, die auf eine rechtswidrige Tätigkeit hinweisen. Verpflichtungen zur Entfernung oder Sperrung der Nutzung von Informationen nach den allgemeinen Gesetzen bleiben unberührt. Eine Haftung ist erst ab Kenntnis einer konkreten Rechtsverletzung möglich; bei Bekanntwerden entsprechender Rechtsverletzungen entfernen wir die betroffenen Inhalte umgehend.</p>
+                <p lang="en">As a service provider we are responsible for our own content under the general laws (§ 7 (1) DDG). Under §§ 8 to 10 DDG we are not obliged to monitor transmitted or stored third-party information (for example wallpapers uploaded by visitors) or to investigate circumstances indicating illegal activity. Obligations to remove or block the use of information under the general laws remain unaffected. Liability is only possible from the moment we become aware of a specific infringement; once we do, we will remove the content concerned without delay.</p>
+
+                <h3>Meldung rechtswidriger Inhalte / Reporting unlawful content</h3>
+                <p lang="de">Hinweise auf rechtswidrige Inhalte, insbesondere in hochgeladenen Wallpapern, senden Sie bitte unter Angabe der betreffenden Fundstelle (Titel bzw. URL) und einer kurzen Begründung an [Email]. Wir prüfen Meldungen zeitnah.</p>
+                <p lang="en">Please send notices of unlawful content, in particular in uploaded wallpapers, to [Email], stating where the content can be found (title or URL) and a short explanation. We review notices promptly.</p>
 
                 <h3>Haftung für Links / Liability for links</h3>
-                <p lang="de">Diese Website enthält Links zu externen Websites Dritter (z. B. Unsplash, Ko-fi), auf deren Inhalte wir keinen Einfluss haben. Für diese fremden Inhalte übernehmen wir keine Gewähr; verantwortlich ist stets der jeweilige Anbieter. Bei Bekanntwerden von Rechtsverletzungen entfernen wir solche Links umgehend.</p>
-                <p lang="en">This website contains links to external third-party websites (e.g. Unsplash, Ko-fi) whose content we cannot influence. We accept no liability for such content; the respective provider is always responsible. If we become aware of legal violations, we will remove the links concerned without delay.</p>
+                <p lang="de">Diese Website enthält Links zu externen Websites Dritter (z. B. Unsplash, Ko-fi), auf deren Inhalte wir keinen Einfluss haben. Für diese fremden Inhalte übernehmen wir keine Gewähr; verantwortlich ist stets der jeweilige Anbieter. Zum Zeitpunkt der Verlinkung waren keine Rechtsverstöße erkennbar. Bei Bekanntwerden von Rechtsverletzungen entfernen wir solche Links umgehend.</p>
+                <p lang="en">This website contains links to external third-party websites (e.g. Unsplash, Ko-fi) whose content we cannot influence. We accept no liability for such content; the respective provider is always responsible. No violations were apparent when the links were set. If we become aware of legal violations, we will remove the links concerned without delay.</p>
 
                 <h3>Urheberrecht und Bildnachweise / Copyright and image credits</h3>
-                <p lang="de">Die meisten Fotos stammen von Unsplash und werden den jeweiligen Fotografen zugeschrieben. Von Besuchern hochgeladene Bilder werden erst nach einer Prüfung veröffentlicht. Wenn Sie eine Urheberrechtsverletzung feststellen, kontaktieren Sie uns bitte; wir entfernen betroffene Inhalte umgehend.</p>
-                <p lang="en">Most photos come from Unsplash and are credited to their photographers. Images uploaded by visitors are only published after review. If you notice a copyright infringement, please contact us and we will remove the content concerned without delay.</p>
+                <p lang="de">Die meisten Fotos stammen von Unsplash, werden den jeweiligen Fotografen zugeschrieben und unterliegen der Unsplash-Lizenz. Von Besuchern hochgeladene Bilder werden erst nach einer Prüfung veröffentlicht und verbleiben bei den jeweiligen Rechteinhabern. Wenn Sie eine Urheberrechtsverletzung feststellen, kontaktieren Sie uns bitte; wir entfernen betroffene Inhalte umgehend.</p>
+                <p lang="en">Most photos come from Unsplash, are credited to their photographers and are subject to the Unsplash License. Images uploaded by visitors are only published after review and remain with their respective rights holders. If you notice a copyright infringement, please contact us and we will remove the content concerned without delay.</p>
             </div>
         </div>
+
         <div class="info-foot">
             <button type="button" class="info-btn" data-info-close data-i18n="info_close">Close</button>
         </div>
@@ -427,10 +651,11 @@
 <button id="backToTop" class="back-to-top" title="Go to top" aria-label="Go to top" type="button" data-i18n-attr="title:back_top;aria-label:back_top">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
 </button>
-<script src="/static/js/script.js?v12" defer></script>
-<script src="/static/js/blur-tool.js?v1" defer></script>
+<script src="/static/js/script.js?v21" defer></script>
+<script src="/static/js/auth.js?v2" defer></script>
+<script src="/static/js/blur-tool.js?v3" defer></script>
 <script src="/static/js/smart-preload.js?v1" defer></script>
-<script src="/static/js/gradient-studio.js?v1" defer></script>
+<script src="/static/js/gradient-studio.js?v3" defer></script>
 
 </body>
 </html>

@@ -4,6 +4,13 @@ Environment variables:
     ADMIN_TOKEN          Secret for /admin, /api/get-messages, the upload moderation endpoints and the backup endpoint.
                          If it is not set, all admin functions are disabled.
     UNSPLASH_ACCESS_KEY  Your Unsplash API access key.
+    UNSPLASH_HOURLY_BUDGET   Max Unsplash API calls this server makes per rolling hour. Default: 40 (Demo apps get 50).
+    UNSPLASH_MIN_REMAINING   Stop calling Unsplash when its X-Ratelimit-Remaining header drops to this value or lower.
+                             Default: 5.
+    UNSPLASH_MISS_LIMIT_PER_IP  Max UNCACHED Unsplash calls one visitor may trigger per hour. Default: 20.
+                             Raise it after you get Production access.
+    CACHE_TTL_SECONDS    How long a cached Unsplash search page is reused. Default: 10800 (3 hours).
+    HOME_POOL_TTL_SECONDS  How long the home-page random pool is reused. Default: 7200 (2 hours).
     SUPABASE_URL         Project URL, e.g. https://<project-ref>.supabase.co
     SUPABASE_SECRET_KEY  The project's SECRET key (sb_secret_..., or the legacy service_role key). SERVER ONLY: it
                          bypasses Row Level Security, so it is never logged, never sent to a browser and must never
@@ -15,6 +22,9 @@ Environment variables:
     TRUSTED_PROXIES      Comma-separated IPs / CIDR ranges of the reverse proxies whose X-Forwarded-For header
                          may be believed. Default: 127.0.0.1,::1. Set it to an empty value to never trust the
                          header. Wildcards ("*") are NOT supported on purpose.
+                         ON RENDER: after deploying, open /api/admin/whoami (header X-Admin-Token). If
+                         "resolved_client_ip" equals "tcp_peer", every visitor currently shares ONE rate-limit
+                         bucket: put the proxy range shown in "tcp_peer" into TRUSTED_PROXIES.
     MAX_UPLOAD_MB        Hard limit for one uploaded image, in megabytes. Default: 15.
     BACKUP_DIR           Folder for database backups. Default: ./backups (next to main.py). It must NOT be inside
                          static/ (that folder is served over HTTP): such a path is refused.
@@ -26,9 +36,10 @@ Dependencies:
     (The current supabase client needs Python 3.11 or newer.)
     For the tests:  pip install pytest   and then   pytest -q
 
-Running behind a reverse proxy (nginx, Caddy, ...):
+Running behind a reverse proxy (nginx, Caddy, Render, ...):
     Start uvicorn with `--no-proxy-headers`, so that exactly ONE layer (get_client_ip below) interprets
     X-Forwarded-For. Never use `--forwarded-allow-ips='*'`.
+        uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
 
 Database (SQLite) - what it still holds:
     Wallpapers live in Supabase when it is configured. The visitor MESSAGES (and, in local fallback mode, the
@@ -61,7 +72,7 @@ import sys
 import threading
 import time
 import base64
-import hashlib                                   # NEW
+import hashlib
 import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager, contextmanager
@@ -69,7 +80,6 @@ from datetime import datetime, timezone, timedelta
 from io import BytesIO
 from typing import Optional
 from urllib.parse import urlparse
-
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
@@ -85,16 +95,18 @@ try:                                    # colour-profile conversion (bundled wit
 except ImportError:                     # pragma: no cover - profiles are then simply dropped
     ImageCms = None
 
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
+# override=False (the default): real environment variables (e.g. set in the Render dashboard) always win over a
+# local .env file, so a stray .env can never silently replace your production keys.
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'), override=False)
 
-UNSPLASH_ACCESS_KEY = os.getenv("UNSPLASH_ACCESS_KEY")
+UNSPLASH_ACCESS_KEY = (os.getenv("UNSPLASH_ACCESS_KEY") or "").strip()
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN")
-print("\n" + "="*40)
+print("\n" + "=" * 40)
 if UNSPLASH_ACCESS_KEY and ADMIN_TOKEN:
-    print("All keys and the database have been successfully identified!!!")
+    print("UNSPLASH_ACCESS_KEY and ADMIN_TOKEN were found.")
 else:
-    print("Check the variable names inside the .env file")
-    print("="*40 + "\n")
+    print("Check the variable names inside the .env file / the hosting dashboard.")
+print("=" * 40 + "\n")
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -117,7 +129,7 @@ os.makedirs(THUMB_DIR, exist_ok=True)
 os.makedirs(FONTS_DIR, exist_ok=True)
 DB_FILE = os.path.join(BASE_DIR, "database.db")        # outside static/, never served
 INDEX_FILE = os.path.join(STATIC_DIR, "27_index_all_concepts_CSS.html")
-ADMIN_FILE = os.path.join( BASE_DIR,"templates", "admin.html")
+ADMIN_FILE = os.path.join(BASE_DIR, "templates", "admin.html")
 if not UNSPLASH_ACCESS_KEY:
     print("WARNING: UNSPLASH_ACCESS_KEY is not set - /api/random and /api/photos will return 503.")
 if not ADMIN_TOKEN:
@@ -126,6 +138,48 @@ if not os.path.isfile(os.path.join(FONTS_DIR, "plus-jakarta-sans-latin-wght-norm
     print("WARNING: static/fonts/plus-jakarta-sans-latin-wght-normal.woff2 is missing - the page will use a system font.")
 
 UNSPLASH_API = "https://api.unsplash.com"
+
+# --- global Unsplash budget (demo apps get 50 requests / hour; keep headroom)
+#
+# Two independent safety nets, both in memory:
+#   1. our own rolling-hour counter (UNSPLASH_HOURLY_BUDGET), fed by spend_unsplash_call();
+#   2. Unsplash's own X-Ratelimit-Remaining header, remembered from the last response. It is the source of truth
+#      and also covers calls made before a restart (the counter in 1. starts from zero after every restart).
+UNSPLASH_HOURLY_BUDGET = _env_int("UNSPLASH_HOURLY_BUDGET", 40)
+UNSPLASH_MIN_REMAINING = _env_int("UNSPLASH_MIN_REMAINING", 5)
+REMAINING_TRUST_SECONDS = 15 * 60          # after this long, one probing call is allowed to refresh the reading
+_unsplash_calls: deque = deque()
+_unsplash_remaining: dict = {"value": None, "at": 0.0}   # last X-Ratelimit-Remaining seen (monotonic time)
+
+
+def note_unsplash_headers(response: httpx.Response) -> None:
+    """Remembers Unsplash's own remaining-requests counter from a response (harmless if the header is missing)."""
+    try:
+        value = int(response.headers.get("X-Ratelimit-Remaining", ""))
+    except (TypeError, ValueError):
+        return
+    _unsplash_remaining["value"] = value
+    _unsplash_remaining["at"] = time.monotonic()
+
+
+def spend_unsplash_call(enforce: bool = True) -> None:
+    """Call right BEFORE a real request to Unsplash (never for cache hits).
+    enforce=False only records the call (used for download tracking, which Unsplash requires)."""
+    now = time.monotonic()
+    while _unsplash_calls and now - _unsplash_calls[0] > 3600:      # forget calls older than one hour
+        _unsplash_calls.popleft()
+
+    if enforce:
+        known = _unsplash_remaining["value"]
+        reading_is_fresh = now - _unsplash_remaining["at"] < REMAINING_TRUST_SECONDS
+        unsplash_says_low = known is not None and reading_is_fresh and known <= UNSPLASH_MIN_REMAINING
+        if unsplash_says_low or len(_unsplash_calls) >= UNSPLASH_HOURLY_BUDGET:
+            logger.warning("Unsplash budget used up (%d calls in the last hour, limit %d, Unsplash reports %s left)",
+                           len(_unsplash_calls), UNSPLASH_HOURLY_BUDGET, known)
+            raise HTTPException(status_code=429, detail="Search limit reached temporarily. Please try again later.")
+
+    _unsplash_calls.append(now)
+
 
 # --- SQLite
 SQLITE_BUSY_TIMEOUT_MS = 5000       # how long a connection waits for a lock before "database is locked"
@@ -139,7 +193,7 @@ BACKUP_NAME_RE = re.compile(r"database-\d{8}-\d{6}-\d{6}\.db")     # only files 
 UPLOAD_PATH = "/api/upload-wallpaper"
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 FORMAT_BY_EXT = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}
-CONTENT_TYPE_BY_FORMAT = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}   # SUPABASE: our own, never the client's
+CONTENT_TYPE_BY_FORMAT = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}   # our own, never the client's
 ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")                  # the only decoders Pillow is allowed to try
 MAX_UPLOAD_MB = _env_int("MAX_UPLOAD_MB", 15)
 MAX_FILE_SIZE = MAX_UPLOAD_MB * 1024 * 1024                # strict per-file limit
@@ -157,17 +211,18 @@ LQIP_SIZE = 24                      # longest edge of the placeholder in pixels 
 LQIP_QUALITY = 30                   # WebP quality: at this size the file is only ~100-400 bytes
 
 TARGET_RESULTS = 12                 # photos returned per "page" for the browser
-HOME_QUERY = "nature wallpapers"    # see the note below the code
+HOME_QUERY = "nature wallpapers"    # search term used for the home-page random pool
 HOME_POOL_SIZE = 30                 # Unsplash's maximum per /photos/random call
-HOME_POOL_TTL = 10 * 60             # seconds; shorter = more variety, more quota used
+HOME_POOL_TTL = _env_int("HOME_POOL_TTL_SECONDS", 2 * 3600)   # 3 orientations x 1 call per 2 h = ~1.5 calls / hour
 HOME_DEFAULT_SHOWN = 12
 UPSTREAM_PER_PAGE = 12
 MAX_UPSTREAM_CALLS = 3              # max Unsplash requests per browser request
 MAX_PAGE = 100                      # deepest Unsplash search page a cursor may point at
 CURSOR_VERSION = 1                  # bump it if the cursor payload ever changes shape
-CACHE_TTL = 15 * 60                 # seconds
-CACHE_MAX = 300                     # cached Unsplash pages
+CACHE_TTL = _env_int("CACHE_TTL_SECONDS", 3 * 3600)    # cached Unsplash search pages
+CACHE_MAX = 500                     # cached Unsplash pages
 PHOTO_CACHE_MAX = 500               # cached single photos (shared ?photo=ID links)
+WALLPAPERS_CACHE_TTL = 60           # seconds: /api/wallpapers (approved uploads) is cached in memory
 
 # ---------------------------------------------------------------- Supabase (wallpaper metadata + image files)
 #
@@ -184,6 +239,7 @@ SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").strip().rstrip("/")
 SUPABASE_SECRET_KEY = (os.getenv("SUPABASE_SECRET_KEY") or "").strip()
 SUPABASE_BUCKET = "wallpapers"
 SUPABASE_TABLE = "wallpapers"
+SUPABASE_MESSAGES_TABLE = "messages"     # contact-form messages
 SUPABASE_ORIGIN = ""                 # "https://<project-ref>.supabase.co": added to the CSP so the page may show the images
 WALLPAPER_PUBLIC_COLUMNS = "title, description, image_url, thumb_url, lqip, width, height"
 supabase_client = None
@@ -207,6 +263,13 @@ else:
           "That data is lost when the host's disk is reset (e.g. a Render restart).")
 USE_SUPABASE = supabase_client is not None
 
+
+# Public (browser-safe) key for the optional accounts. NEVER the sb_secret_ key.
+SUPABASE_PUBLISHABLE_KEY = (os.getenv("SUPABASE_PUBLISHABLE_KEY") or "").strip()
+if SUPABASE_PUBLISHABLE_KEY.startswith("sb_secret_"):
+    raise RuntimeError("SUPABASE_PUBLISHABLE_KEY must be the PUBLISHABLE key (sb_publishable_...), not the secret key.")
+if USE_SUPABASE and not SUPABASE_PUBLISHABLE_KEY:
+    print("NOTE: SUPABASE_PUBLISHABLE_KEY is not set - optional accounts (sign-in) are disabled.")
 # ---------------------------------------------------------------- security headers
 
 _CSP_SUPABASE = f" {SUPABASE_ORIGIN}" if SUPABASE_ORIGIN else ""     # the uploaded images are served from Supabase Storage
@@ -225,14 +288,27 @@ CSP = "; ".join([
     "frame-ancestors 'none'",
 ])
 
+ADMIN_CSP = "; ".join([
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:" + _CSP_SUPABASE,
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+])
+
 
 def apply_security_headers(response: Response, path: str) -> Response:
     """Adds the security headers (never overrides a header a route already set)."""
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    if path != "/admin":
-        response.headers.setdefault("Content-Security-Policy", CSP)
+    h = response.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+    h.setdefault("Strict-Transport-Security", "max-age=31536000")    # ignored by browsers on plain http
+    h.setdefault("Content-Security-Policy", ADMIN_CSP if path == "/admin" else CSP)
     return response
 
 # ---------------------------------------------------------------- client IP (trusted proxies)
@@ -278,6 +354,21 @@ def _is_trusted_proxy(ip) -> bool:
     return any(ip in network for network in TRUSTED_PROXIES)
 
 
+_proxy_hint_logged = False
+
+def _hint_untrusted_proxy(request: Request, peer_ip) -> None:
+    """Logs ONE warning when X-Forwarded-For arrives from a private address that is not in TRUSTED_PROXIES:
+    that is the typical 'everybody shares one rate-limit bucket' misconfiguration behind Render / nginx."""
+    global _proxy_hint_logged
+    if _proxy_hint_logged or peer_ip is None or not peer_ip.is_private:
+        return
+    if request.headers.get("x-forwarded-for"):
+        _proxy_hint_logged = True
+        logger.warning(
+            "X-Forwarded-For received from %s, which is not in TRUSTED_PROXIES: all visitors may share ONE "
+            "rate-limit bucket. Open /api/admin/whoami and set TRUSTED_PROXIES to the range of tcp_peer.", peer_ip)
+
+
 def get_client_ip(request: Request) -> str:
     """The address of the visitor, used for rate limiting and logging.
 
@@ -293,6 +384,7 @@ def get_client_ip(request: Request) -> str:
         return "unknown"
     peer_ip = _parse_ip(peer)
     if peer_ip is None or not _is_trusted_proxy(peer_ip):
+        _hint_untrusted_proxy(request, peer_ip)
         return peer                                  # direct visitor: the header is attacker-controlled
 
     forwarded = request.headers.get("x-forwarded-for", "")
@@ -308,24 +400,32 @@ def get_client_ip(request: Request) -> str:
         if not _is_trusted_proxy(ip):
             break                                    # first address that is not our own proxy = the visitor
     return client
-
 # ---------------------------------------------------------------- rate limiting
 
 
+def rate_key(ip: str) -> str:
+    """IPv6 visitors usually own a whole /64: key them by it, or one person gets endless fresh addresses."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if isinstance(addr, ipaddress.IPv6Address):
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return ip
+
+
 class RateLimit:
-    """Tiny in-memory sliding-window limiter, one bucket per client IP.
+    """Tiny in-memory sliding-window limiter, one bucket per client (IPv4 address or IPv6 /64).
 
     The IP comes from get_client_ip(): X-Forwarded-For is honoured only for the proxies in TRUSTED_PROXIES.
     """
-
     def __init__(self, limit: int, window: float):
         self.limit = limit
         self.window = window
         self.hits: dict = defaultdict(deque)
 
     def is_full(self, request: Request) -> bool:
-        ip = get_client_ip(request)
-        bucket = self.hits.get(ip)
+        bucket = self.hits.get(rate_key(get_client_ip(request)))
         if not bucket:
             return False
         now = time.monotonic()
@@ -335,28 +435,32 @@ class RateLimit:
 
     def __call__(self, request: Request) -> None:
         ip = get_client_ip(request)
+        key = rate_key(ip)
         now = time.monotonic()
-        bucket = self.hits[ip]
+        bucket = self.hits[key]
         while bucket and now - bucket[0] > self.window:
             bucket.popleft()
         if len(bucket) >= self.limit:
-            logger.warning("Rate limit hit ip=%s path=%s", ip, request.url.path)
+            logger.warning("Rate limit hit ip=%s path=%r", ip, request.url.path)
             raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
         bucket.append(now)
         if len(self.hits) > 5000:   # keep memory bounded
-            for key in [k for k, v in self.hits.items() if not v or now - v[-1] > self.window]:
-                del self.hits[key]
+            for k in [k for k, v in self.hits.items() if not v or now - v[-1] > self.window]:
+                del self.hits[k]
 
 
 message_limit = RateLimit(5, 600)
 upload_limit = RateLimit(6, 3600)
-search_limit = RateLimit(60, 60)
-download_limit = RateLimit(20, 3600)
+search_limit = RateLimit(120, 60)   # /api/photos (infinite scroll, filter clicks)
+home_limit = RateLimit(120, 60)     # /api/random (served from a cached pool)
+wotd_limit = RateLimit(60, 60)      # /api/wallpaper-of-the-day (cached all day)
+download_limit = RateLimit(60, 3600)   # download tracking: must NOT fail for normal visitors (Unsplash requires it)
 photo_limit = RateLimit(20, 60)   # tighter: every unseen photo id costs one Unsplash call
+miss_limit = RateLimit(_env_int("UNSPLASH_MISS_LIMIT_PER_IP", 20), 3600)   # UNCACHED Unsplash calls per visitor / hour
 admin_limit = RateLimit(300, 60)  # normal use: generous
 fail_limit = RateLimit(10, 600)   # bad tokens: 10 per 10 min per IP
 backup_limit = RateLimit(6, 3600)  # a backup reads the whole database: no hammering
-
+account_limit = RateLimit(5, 3600)   # account deletion: a handful per visitor per hour
 
 def require_admin(request: Request, x_admin_token: str = Header(default="")) -> None:
     if not ADMIN_TOKEN:
@@ -364,7 +468,7 @@ def require_admin(request: Request, x_admin_token: str = Header(default="")) -> 
     if fail_limit.is_full(request):
         raise HTTPException(429, "Too many failed attempts. Try again later.")
     if not secrets.compare_digest(x_admin_token.encode(), ADMIN_TOKEN.encode()):
-        logger.warning("Invalid admin token ip=%s path=%s", get_client_ip(request), request.url.path)
+        logger.warning("Invalid admin token ip=%s path=%r", get_client_ip(request), request.url.path)
         fail_limit(request)  # records one failure
         raise HTTPException(401, "Invalid admin token.")
 
@@ -525,7 +629,7 @@ def init_db() -> None:
             )
         """)
         if USE_SUPABASE:
-            return                      # SUPABASE: wallpapers live there, nothing else to prepare locally
+            return                      # wallpapers live in Supabase, nothing else to prepare locally
         _init_local_wallpapers(conn)
 
 
@@ -569,9 +673,8 @@ def _init_local_wallpapers(conn: sqlite3.Connection) -> None:
     # Migrate databases created by the previous version. Old rows count as approved.
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(wallpapers)")}
     for name, ddl in (
-
         ("thumb_url", "TEXT NOT NULL DEFAULT ''"),
-        ("lqip", "TEXT NOT NULL DEFAULT ''"),          # NEW: base64 blur-up placeholder
+        ("lqip", "TEXT NOT NULL DEFAULT ''"),          # base64 blur-up placeholder
         ("width", "INTEGER NOT NULL DEFAULT 0"),
         ("height", "INTEGER NOT NULL DEFAULT 0"),
         ("approved", "INTEGER NOT NULL DEFAULT 1"),
@@ -587,7 +690,7 @@ def _init_local_wallpapers(conn: sqlite3.Connection) -> None:
         if os.path.isfile(path) and os.path.splitext(name)[1].lower() in FORMAT_BY_EXT and url not in known:
             conn.execute(
                 "INSERT INTO wallpapers (title,description,image_url, approved) VALUES (?, ?, ?,0) ",
-                (name, "Imported orphaned file" , url)
+                (name, "Imported orphaned file", url)
             )
 
     # Create thumbnails + dimensions for uploads that don't have them yet (runs once per file).
@@ -604,7 +707,7 @@ def _init_local_wallpapers(conn: sqlite3.Connection) -> None:
         except Exception as exc:
             print(f"Could not create a thumbnail for {path}: {exc}")
 
-    # NEW: quick backfill - give every row that has no blur-up placeholder yet one (runs once per row).
+    # Quick backfill - give every row that has no blur-up placeholder yet one (runs once per row).
     backfill_lqip(conn)
 
 
@@ -924,7 +1027,7 @@ def sb_admin_list_wallpapers() -> list:
         .select("id, title, description, image_url, thumb_url, approved")
         .order("approved", desc=False)
         .order("id", desc=True)
-        .limit(100)
+        .limit(300)
         .execute()
     )
     return result.data or []
@@ -933,6 +1036,39 @@ def sb_admin_list_wallpapers() -> list:
 def sb_approve_wallpaper(wallpaper_id: int) -> bool:
     result = supabase_client.table(SUPABASE_TABLE).update({"approved": 1}).eq("id", wallpaper_id).execute()
     return bool(result.data)
+
+
+def sb_purge_pending() -> int:
+    rows = (
+        supabase_client.table(SUPABASE_TABLE)
+        .select("id, image_url, thumb_url")
+        .eq("approved", 0)
+        .limit(1000)
+        .execute()
+        .data
+    ) or []
+    if not rows:
+        return 0
+    supabase_client.table(SUPABASE_TABLE).delete().in_("id", [r["id"] for r in rows]).execute()
+    keys = []
+    for r in rows:
+        keys += [_key_from_public_url(r.get("image_url")), _key_from_public_url(r.get("thumb_url"))]
+    keys = [k for k in keys if k]
+    for i in range(0, len(keys), 100):
+        sb_remove(*keys[i:i + 100])
+    return len(rows)
+
+
+def local_purge_pending() -> int:
+    with db() as conn:
+        rows = conn.execute("SELECT image_url, thumb_url FROM wallpapers WHERE approved = 0").fetchall()
+        conn.execute("DELETE FROM wallpapers WHERE approved = 0")
+    for row in rows:
+        remove_files(
+            os.path.join(UPLOAD_DIR, os.path.basename(row["image_url"])),
+            os.path.join(THUMB_DIR, os.path.basename(row["thumb_url"])) if row["thumb_url"] else None,
+        )
+    return len(rows)
 
 
 def sb_delete_wallpaper(wallpaper_id: int) -> bool:
@@ -986,6 +1122,7 @@ def sb_pick_upload_for_day(day: str) -> Optional[dict]:
     )
     return picked[0] if picked else None
 
+
 def sb_insert_message(name: str, message: str) -> None:
     supabase_client.table(SUPABASE_MESSAGES_TABLE).insert({"name": name, "message": message}).execute()
 
@@ -1007,6 +1144,8 @@ def sb_list_messages() -> list:
 
 def sb_delete_message(message_id: int) -> None:
     supabase_client.table(SUPABASE_MESSAGES_TABLE).delete().eq("id", message_id).execute()
+
+
 # ---------------------------------------------------------------- Unsplash proxy
 
 # Photo-level filter: only clearly off-topic subjects, checked against description + alt text ONLY (not tags).
@@ -1059,10 +1198,14 @@ def to_english_query(q: str) -> str:
     return " ".join(out)
 
 
-BANNED_RE = re.compile(r"\b(?:" + "|".join(re.escape(k) for k in PHOTO_BANNED_KEYWORDS) + r")\b", re.I)
 PHOTO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 # BlurHash strings use a base-83 alphabet. Anything else is dropped before it can reach the browser.
 BLUR_HASH_RE = re.compile(r"^[0-9A-Za-z#$%*+,\-.:;=?@\[\]^_{|}~]{6,100}$")
+# Unsplash's download_location: https://api.unsplash.com/photos/<id>/download?ixid=...  (group 1 = the photo id).
+# Only URLs of exactly this shape are ever forwarded to the browser or requested by the server.
+DOWNLOAD_LOCATION_RE = re.compile(
+    r"^https://api\.unsplash\.com/photos/([A-Za-z0-9_-]{6,32})/download(\?[A-Za-z0-9_=&%.+\-]{0,300})?$"
+)
 
 _cache: dict = {}   # (query, page, orientation) -> (timestamp, {"results": [...], "total_pages": n})
 _photo_cache: dict = {}   # photo id -> (expires, slim_photo | None); used by /api/photos/{photo_id}
@@ -1149,15 +1292,24 @@ def slim_photo(photo: dict) -> dict:
     urls = photo.get("urls") if isinstance(photo.get("urls"), dict) else {}
     user = photo.get("user") if isinstance(photo.get("user"), dict) else {}
     user_links = user.get("links") if isinstance(user.get("links"), dict) else {}
+    photo_links = photo.get("links") if isinstance(photo.get("links"), dict) else {}
     blur_hash = photo.get("blur_hash")
+    download_location = photo_links.get("download_location")
     return {
         "id": photo.get("id"),
         "description": photo.get("description") or photo.get("alt_description") or "",
         "width": photo.get("width"),
         "height": photo.get("height"),
         "color": photo.get("color"),
-        # NEW: Unsplash's own compact placeholder; script.js turns it into the blur-up image (no extra request).
+        # Unsplash's own compact placeholder; script.js turns it into the blur-up image (no extra request).
         "blur_hash": blur_hash if isinstance(blur_hash, str) and BLUR_HASH_RE.fullmatch(blur_hash) else None,
+        # Required by the Unsplash API guidelines: the browser sends it back when a visitor downloads the photo,
+        # and the server then requests exactly this URL (including its ?ixid=...) to report the download.
+        "download_location": (
+            download_location
+            if isinstance(download_location, str) and DOWNLOAD_LOCATION_RE.fullmatch(download_location)
+            else None
+        ),
         "urls": {"raw": urls.get("raw"), "regular": urls.get("regular")},
         "user": {
             "name": user.get("name") or user.get("username") or "Unknown",
@@ -1168,9 +1320,13 @@ def slim_photo(photo: dict) -> dict:
 
 def _upstream_error(exc: Exception) -> HTTPException:
     """Map an httpx failure to a clean HTTP error (never a 500)."""
+    logger.error("Unsplash error: %r - %s", exc, getattr(getattr(exc, "response", None), "text", ""))
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
         if code in (403, 429):
+            # Unsplash says the hourly limit is gone: remember it, so we stop calling until the reading is stale.
+            _unsplash_remaining["value"] = 0
+            _unsplash_remaining["at"] = time.monotonic()
             return HTTPException(status_code=429, detail="The hourly Unsplash limit has been reached. Please try again later.")
         if code == 401:
             return HTTPException(status_code=502, detail="Unsplash rejected the access key.")
@@ -1180,23 +1336,44 @@ def _upstream_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail="Could not reach Unsplash.")
 
 
-async def fetch_unsplash_page(app: FastAPI, query: str, page: int, orientation: Optional[str]) -> dict:
+async def fetch_unsplash_page(app: FastAPI, query: str, page: int, orientation: Optional[str],
+                              request: Optional[Request] = None) -> dict:
+    """One page of Unsplash search results, cached for CACHE_TTL.
+
+    `request` (optional) enables the per-visitor cap on UNCACHED calls (miss_limit): without it, one visitor
+    searching 40 different words could use up the whole site's hourly budget. When anything prevents a fresh call
+    (budget, per-visitor cap, Unsplash error) an expired cache entry is served instead of an error."""
     key = (query, page, orientation)
     now = time.time()
     hit = _cache.get(key)
     if hit and now - hit[0] < CACHE_TTL:
         return hit[1]
 
+    try:
+        if request is not None:
+            miss_limit(request)
+        spend_unsplash_call()
+    except HTTPException:
+        if hit:
+            return hit[1]  # slightly stale data beats an error
+        raise
+
     params = {"query": query, "page": page, "per_page": UPSTREAM_PER_PAGE, "content_filter": "high"}
     if orientation:
         params["orientation"] = orientation
     try:
         response = await app.state.http.get(f"{UNSPLASH_API}/search/photos", params=params)
+        note_unsplash_headers(response)
         response.raise_for_status()
         raw = response.json()
     except httpx.HTTPError as exc:
-        raise _upstream_error(exc)
+        error = _upstream_error(exc)
+        if hit:
+            return hit[1]
+        raise error
     except ValueError:
+        if hit:
+            return hit[1]
         raise HTTPException(status_code=502, detail="Unsplash returned invalid data.")
 
     if not isinstance(raw, dict):
@@ -1241,16 +1418,25 @@ async def get_home_pool(app: FastAPI, orientation: Optional[str]) -> list:
         hit = _home_pool.get(key)
         if hit and time.time() - hit[0] < HOME_POOL_TTL:
             return hit[1]
+        try:
+            spend_unsplash_call()
+        except HTTPException:
+            if hit:
+                return hit[1]
+            raise
 
         params = {"count": HOME_POOL_SIZE, "query": HOME_QUERY, "content_filter": "high"}
         if orientation:
             params["orientation"] = orientation
         try:
             response = await app.state.http.get(f"{UNSPLASH_API}/photos/random", params=params)
+            note_unsplash_headers(response)
             response.raise_for_status()
             raw = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             if hit:                      # serve the stale pool rather than an error
+                if isinstance(exc, httpx.HTTPError):
+                    _upstream_error(exc)         # still logged
                 return hit[1]
             if isinstance(exc, ValueError):
                 raise HTTPException(status_code=502, detail="Unsplash returned invalid data.")
@@ -1430,6 +1616,10 @@ class UserMessage(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 
 
+class DownloadPing(BaseModel):
+    download_location: Optional[str] = Field(default=None, max_length=400)
+
+
 def serve(name: str, mime: str, cache: str = "public, max-age=3600") -> FileResponse:
     path = os.path.join(STATIC_DIR, name)
     if not os.path.isfile(path):
@@ -1473,6 +1663,24 @@ def read_admin():
     return FileResponse(ADMIN_FILE, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"})
 
 
+def _admin_asset(name: str, mime: str) -> FileResponse:
+    path = os.path.join(BASE_DIR, "templates", name)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(path, media_type=mime,
+                        headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"})
+
+
+@app.get("/admin.js", include_in_schema=False)
+def admin_js():
+    return _admin_asset("admin.js", "text/javascript")
+
+
+@app.get("/admin.css", include_in_schema=False)
+def admin_css():
+    return _admin_asset("admin.css", "text/css")
+
+
 # Mount ONLY static/ (and its fonts/ folder). database.db and main.py live outside it and are never served.
 app.mount("/fonts", CachedStaticFiles(directory=FONTS_DIR, long_lived_prefixes=("",)), name="fonts")
 app.mount("/static", CachedStaticFiles(directory=STATIC_DIR, long_lived_prefixes=("uploads/", "fonts/")), name="static")
@@ -1496,12 +1704,38 @@ def receive_message(data: UserMessage, request: Request):  # plain `def`: FastAP
             conn.execute("INSERT INTO messages (username, text) VALUES (?, ?)", (username, text))
     return {"success": "success", "message": "The data has been successfully saved to the database!"}
 
+
 def _stream_size(stream) -> int:
     """Exact size of a seekable upload without reading it into memory."""
     stream.seek(0, os.SEEK_END)
     size = stream.tell()
     stream.seek(0)
     return size
+
+
+MAX_PENDING_UPLOADS = _env_int("MAX_PENDING_UPLOADS", 200)
+
+
+def pending_count() -> int:
+    if USE_SUPABASE:
+        res = (
+            supabase_client.table(SUPABASE_TABLE)
+            .select("id", count="exact")
+            .eq("approved", 0)
+            .limit(1)
+            .execute()
+        )
+        return res.count or 0
+    with db() as conn:
+        return conn.execute("SELECT COUNT(*) FROM wallpapers WHERE approved = 0").fetchone()[0]
+
+
+def is_pending_queue_full() -> bool:
+    try:
+        return pending_count() >= MAX_PENDING_UPLOADS
+    except Exception as exc:                      # never block uploads because the counter failed
+        logger.warning("Could not check the pending queue size (%s: %s)", type(exc).__name__, exc)
+        return False
 
 
 @app.post(UPLOAD_PATH, status_code=201, dependencies=[Depends(upload_limit)])
@@ -1535,23 +1769,77 @@ async def upload_wallpaper(
     if size == 0:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
+    # The queue check talks to Supabase / SQLite (blocking), so it runs in a worker thread, never on the event loop.
+    if await run_in_threadpool(is_pending_queue_full):
+        logger.warning("Upload rejected ip=%s reason=pending_queue_full", client_ip)
+        raise HTTPException(status_code=503, detail="Uploads are temporarily closed. Please try again later.")
+
     clean_title = title.strip()[:100] or "Untitled Wallpaper"
     clean_description = description.strip()[:300]
     # Pillow, Supabase, disk and SQLite are blocking: keep them off the event loop.
     return await run_in_threadpool(process_upload, file.file, ext, clean_title, clean_description, client_ip)
 
 
+# Approved uploads change rarely, but every page view asks for them: keep the list in memory for a minute.
+# approve_wallpaper() / delete_wallpaper() clear it, so moderation takes effect immediately.
+_wallpapers_cache: dict = {"at": 0.0, "data": None}
+
+
+def invalidate_wallpapers_cache() -> None:
+    _wallpapers_cache["data"] = None
+
+
 @app.get("/api/wallpapers")
 def get_wallpapers():
     """Approved uploads, newest first (each with its tiny blur-up placeholder)."""
-    if USE_SUPABASE:
-        return sb_list_wallpapers()
-    with db() as conn:
-        rows = conn.execute(
-            "SELECT title, description, image_url, thumb_url, lqip, width, height "
-            "FROM wallpapers WHERE approved = 1 ORDER BY id DESC LIMIT 100"
-        ).fetchall()
-    return [dict(r) for r in rows]
+    now = time.monotonic()
+    data = _wallpapers_cache["data"]
+    if data is None or now - _wallpapers_cache["at"] >= WALLPAPERS_CACHE_TTL:
+        if USE_SUPABASE:
+            data = sb_list_wallpapers()
+        else:
+            with db() as conn:
+                rows = conn.execute(
+                    "SELECT title, description, image_url, thumb_url, lqip, width, height "
+                    "FROM wallpapers WHERE approved = 1 ORDER BY id DESC LIMIT 100"
+                ).fetchall()
+            data = [dict(r) for r in rows]
+        _wallpapers_cache["data"] = data
+        _wallpapers_cache["at"] = now
+    return JSONResponse(data, headers={"Cache-Control": f"public, max-age={WALLPAPERS_CACHE_TTL}"})
+
+# ---- optional accounts (Supabase Auth). The browser talks to Supabase directly for sign-in and for its own
+# favorites (protected by Row Level Security); the server only hands out the public config and deletes accounts.
+
+@app.get("/api/auth-config", include_in_schema=False)
+def auth_config():
+    if not (USE_SUPABASE and SUPABASE_PUBLISHABLE_KEY):
+        raise HTTPException(status_code=503, detail="Accounts are not available.")
+    return JSONResponse({"url": SUPABASE_URL, "key": SUPABASE_PUBLISHABLE_KEY},
+                        headers={"Cache-Control": "public, max-age=3600"})
+
+@app.delete("/api/account", status_code=204, dependencies=[Depends(account_limit)])
+def delete_account(request: Request, authorization: str = Header(default="")):
+    """Deletes the signed-in visitor's account (GDPR Art. 17). Their cloud favorites go with it (ON DELETE CASCADE).
+    The caller proves who they are with their own session token; the secret key never leaves this process."""
+    if not USE_SUPABASE:
+        raise HTTPException(status_code=503, detail="Accounts are not available.")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Not signed in.")
+    try:
+        user = getattr(supabase_client.auth.get_user(token.strip()), "user", None)
+    except Exception:
+        user = None
+    if user is None or not getattr(user, "id", None):
+        raise HTTPException(status_code=401, detail="Invalid or expired session. Please sign in again.")
+    try:
+        supabase_client.auth.admin.delete_user(user.id)
+    except Exception:
+        logger.exception("Could not delete an account (ip=%s)", get_client_ip(request))
+        raise HTTPException(status_code=500, detail="Could not delete the account.")
+    logger.info("Account deleted (ip=%s)", get_client_ip(request))      # no e-mail / id in the log
+    return Response(status_code=204)
 
 # ---- Wallpaper of the Day
 #
@@ -1574,17 +1862,21 @@ WOTD_MAX_AGE = 300  # seconds; never longer than the time left until UTC midnigh
 _WOTD_COLUMNS = WALLPAPER_PUBLIC_COLUMNS
 _wotd_cache: dict = {}  # "YYYY-MM-DD" (UTC) -> wallpaper dict (today's entry only)
 
+
 def utc_day(now: Optional[datetime] = None) -> str:
     return (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+
 
 def _day_number(day: str) -> int:
     """Stable integer for a date string (identical in every process, on every machine)."""
     return int.from_bytes(hashlib.sha256(day.encode("ascii")).digest()[:8], "big")
 
+
 def _seconds_until_utc_midnight() -> int:
     now = datetime.now(timezone.utc)
     midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return max(1, int((midnight - now).total_seconds()))
+
 
 def pick_upload_for_day(day: str) -> Optional[dict]:
     """The featured approved upload for `day`, or None when there are no approved uploads.
@@ -1604,6 +1896,7 @@ def pick_upload_for_day(day: str) -> Optional[dict]:
                 return dict(row)
     return None
 
+
 async def pick_unsplash_for_day(app: FastAPI, day: str) -> Optional[dict]:
     """Deterministic curated pick: the date chooses the query, then one of its first-page results."""
     n = _day_number(day)
@@ -1612,7 +1905,8 @@ async def pick_unsplash_for_day(app: FastAPI, day: str) -> Optional[dict]:
     results = data["results"]
     return results[(n // len(WOTD_FALLBACK_QUERIES)) % len(results)] if results else None
 
-@app.get("/api/wallpaper-of-the-day", dependencies=[Depends(search_limit)])
+
+@app.get("/api/wallpaper-of-the-day", dependencies=[Depends(wotd_limit)])
 async def wallpaper_of_the_day(request: Request):
     day = utc_day()
     data = _wotd_cache.get(day)  # O(1): no database, no Unsplash
@@ -1633,14 +1927,14 @@ async def wallpaper_of_the_day(request: Request):
     max_age = min(WOTD_MAX_AGE, _seconds_until_utc_midnight())
     return JSONResponse(data, headers={"Cache-Control": f"public, max-age={max_age}"})
 
-@app.get("/api/random", dependencies=[Depends(search_limit)])
+
+@app.get("/api/random", dependencies=[Depends(home_limit)])
 async def random_photos(
     request: Request,
     response: Response,
     count: int = Query(HOME_DEFAULT_SHOWN, ge=1, le=30),
     orientation: Optional[str] = Query("landscape"),   # plain str: no Literal -> no 422
 ):
-
     """A fresh random sample of the cached pool on every call (home page mix)."""
     if not UNSPLASH_ACCESS_KEY:
         raise HTTPException(status_code=503, detail="Unsplash access key not configured on server.")
@@ -1656,7 +1950,7 @@ async def random_photos(
 async def search_photos(
     request: Request,
     query: str = Query("", max_length=200),
-    cursor: Optional[str] = Query(None, max_length=300),   # CHANGED: replaces the old ?page= offset
+    cursor: Optional[str] = Query(None, max_length=300),
     orientation: Optional[str] = Query(None),
 ):
     """Search Unsplash. Collects up to TARGET_RESULTS photos per browser request.
@@ -1669,7 +1963,7 @@ async def search_photos(
 
     orientation = normalize_orientation(orientation)
     search_query = to_english_query(" ".join(query.split()).lower())
-    if not search_query or BANNED_RE.search(search_query):
+    if not search_query or PHOTO_BANNED_RE.search(search_query):
         return {"results": [], "next_cursor": None}  # off-topic or untranslatable: no Unsplash call spent
 
     first_page = not cursor
@@ -1680,7 +1974,7 @@ async def search_photos(
     total = 0
 
     for i in range(MAX_UPSTREAM_CALLS):
-        data = await fetch_unsplash_page(request.app, search_query, current, orientation)
+        data = await fetch_unsplash_page(request.app, search_query, current, orientation, request)
         total = data["total"]
 
         # Relevance gate: only on the very first upstream call of the first page
@@ -1701,7 +1995,6 @@ async def search_photos(
 
     return {"results": results, "next_cursor": next_cursor, "total": total}
 
-
 @app.get("/api/photos/{photo_id}", dependencies=[Depends(photo_limit)])
 async def photo_detail(photo_id: str, request: Request):
     """One photo by id, for shared links (?photo=ID) that point outside the current grid.
@@ -1716,8 +2009,13 @@ async def photo_detail(photo_id: str, request: Request):
     if hit and hit[0] > now:
         photo = hit[1]
     else:
+        # Only UNCACHED lookups cost Unsplash quota, so only they count against the per-visitor miss cap.
+        # Without this, one visitor could burn the whole hourly budget by requesting random ids.
+        miss_limit(request)
+        spend_unsplash_call()
         try:
             response = await request.app.state.http.get(f"{UNSPLASH_API}/photos/{photo_id}")
+            note_unsplash_headers(response)
             if response.status_code == 404:
                 photo = None
             else:
@@ -1737,15 +2035,50 @@ async def photo_detail(photo_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Photo not found.")
     return JSONResponse(photo, headers={"Cache-Control": "public, max-age=3600"})
 
-
 @app.post("/api/photos/{photo_id}/download", status_code=204, dependencies=[Depends(download_limit)])
-async def track_download(photo_id: str, request: Request):
-    """Unsplash API guidelines: every download must be reported (the server holds the API key)."""
-    if PHOTO_ID_RE.fullmatch(photo_id):
-        try:
-            await request.app.state.http.get(f"{UNSPLASH_API}/photos/{photo_id}/download")
-        except httpx.HTTPError:
-            pass
+async def track_download(photo_id: str, request: Request, body: Optional[DownloadPing] = None):
+    """Unsplash API guidelines: every download must be reported, using the photo's `download_location` URL
+    (including its ?ixid=...). The server holds the API key, so the browser sends the URL it received from
+    /api/photos here and we request it. The URL is only used when it has exactly Unsplash's shape AND belongs
+    to the photo id in the path; otherwise (old cached JavaScript, no body) we fall back to the plain id URL."""
+    if not PHOTO_ID_RE.fullmatch(photo_id):
+        return
+    url = f"{UNSPLASH_API}/photos/{photo_id}/download"
+    location = body.download_location if body else None
+    match = DOWNLOAD_LOCATION_RE.fullmatch(location) if location else None
+    if match and match.group(1) == photo_id:
+        url = location
+
+    spend_unsplash_call(enforce=False)          # download tracking is required: record it, never block it
+    try:
+        response = await request.app.state.http.get(url)
+        note_unsplash_headers(response)
+        if response.status_code >= 400:         # no longer silent: a failing tracker would breach the guidelines
+            logger.warning("Unsplash download tracking returned %s for photo %s", response.status_code, photo_id)
+    except httpx.HTTPError as exc:
+        logger.warning("Unsplash download tracking failed for photo %s (%s)", photo_id, type(exc).__name__)
+
+
+@app.post("/api/admin/pending/purge", dependencies=ADMIN)
+def purge_pending():
+    """Deletes every pending upload (rows + files). Used by the 'Delete all pending' button."""
+    removed = sb_purge_pending() if USE_SUPABASE else local_purge_pending()
+    logger.info("Pending uploads purged: %d", removed)
+    return {"ok": True, "removed": removed}
+
+
+@app.get("/api/admin/whoami", dependencies=ADMIN)
+def admin_whoami(request: Request):
+    """Shows how the server sees you, so TRUSTED_PROXIES can be set correctly (see the notes).
+    If resolved_client_ip equals tcp_peer behind a proxy, all visitors share one rate-limit bucket."""
+    return {
+        "tcp_peer": request.client.host if request.client else None,
+        "x_forwarded_for": request.headers.get("x-forwarded-for"),
+        "resolved_client_ip": get_client_ip(request),
+        "trusted_proxies": [str(n) for n in TRUSTED_PROXIES],
+        "unsplash_calls_last_hour": len(_unsplash_calls),
+        "unsplash_remaining_reported": _unsplash_remaining["value"],
+    }
 
 
 # ---- admin endpoints (X-Admin-Token header required)
@@ -1768,6 +2101,7 @@ def delete_message(message_id: int):
             conn.execute("DELETE FROM messages WHERE id = ?", (message_id,))
     return {"ok": True}
 
+
 @app.get("/api/admin/wallpapers", dependencies=ADMIN)
 def admin_list_wallpapers():
     if USE_SUPABASE:
@@ -1789,8 +2123,10 @@ def approve_wallpaper(wallpaper_id: int):
             updated = conn.execute("UPDATE wallpapers SET approved = 1 WHERE id = ?", (wallpaper_id,)).rowcount
     if not updated:
         raise HTTPException(status_code=404, detail="Wallpaper not found.")
-    _wotd_cache.clear()                                   # NEW
+    _wotd_cache.clear()
+    invalidate_wallpapers_cache()
     return {"ok": True}
+
 
 @app.delete("/api/admin/wallpapers/{wallpaper_id}", dependencies=ADMIN)
 def delete_wallpaper(wallpaper_id: int):
@@ -1808,6 +2144,7 @@ def delete_wallpaper(wallpaper_id: int):
             os.path.join(THUMB_DIR, os.path.basename(row["thumb_url"])) if row["thumb_url"] else None,
         )
     _wotd_cache.clear()
+    invalidate_wallpapers_cache()
     return {"ok": True}
 
 
@@ -1939,11 +2276,3 @@ def _cli(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(_cli())
-
-
-SUPABASE_MESSAGES_TABLE = "messages"     # contact-form messages
-
-
-
-
-
