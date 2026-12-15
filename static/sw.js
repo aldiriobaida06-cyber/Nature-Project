@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 'v6.0.4';      // bump on EVERY deploy that touches shell files
+ const VERSION = 'v6.0.5';      // bump on EVERY deploy that touches shell files
 const SHELL = `shell-${VERSION}`;
 const API = `api-${VERSION}`;
 const IMG = 'img-v1';
@@ -10,7 +10,7 @@ const LIMITS = { [IMG]: 150, [API]: 40 };  // max entries, oldest evicted first
 
 const SHELL_ASSETS = [
   '/',
-  '/style_23.css?v94',
+  '/style_23.css?v95',
   '/theme-init.js?v3',
   '/static/js/script.js?v21',
   '/static/js/auth.js?v2',
@@ -18,6 +18,11 @@ const SHELL_ASSETS = [
   '/static/js/smart-preload.js?v1',
   '/static/js/gradient-studio.js?v3',
   '/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2',
+  // Logo + icons (header mark and install icons work offline)
+  '/static/icons/logo-mark.svg',
+  '/static/icons/favicon.svg',
+  '/static/icons/icon-192.png',
+  '/static/icons/icon-512.png',
   // Language packs (English is inline in script.js, so there is no en.json).
   '/static/i18n/ar.json?v3',
   '/static/i18n/de.json?v3',
@@ -25,7 +30,6 @@ const SHELL_ASSETS = [
   '/static/i18n/fr.json?v3',
   '/static/i18n/nl.json?v3'
 ];
-
 
 // Never intercepted: admin/private routes. Prefix match.
 const BYPASS = ['/admin', '/api/get-messages', '/api/admin', '/api/messages', '/api/send-message', '/healthz'];

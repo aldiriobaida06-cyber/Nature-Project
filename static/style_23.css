@@ -2484,7 +2484,14 @@ button.menu-item { background: none; border: 0; text-align: start; color: var(--
 .auth-provider[data-provider="facebook"] { display: none; }
 
 
-
+/* ===== Logo mark in the header ===== */
+.logo { display: inline-flex; align-items: center; gap: 10px; }
+.logo-mark { display: block; height: 26px; width: auto; }
+@media (max-width: 440px) { .logo-mark { height: 20px; } }
+/* Very narrow phones: keep the mark, hide the word visually (it stays available to screen readers) */
+@media (max-width: 380px) {
+    .logo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 
 
