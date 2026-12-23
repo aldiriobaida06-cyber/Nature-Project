@@ -15,7 +15,7 @@
     <!-- Self-hosted font (no connection to Google). The file must exist in static/fonts/ -->
     <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 
-       <link rel="stylesheet" href="/style_23.css?v95">
+       <link rel="stylesheet" href="/style_23.css?v102">
 
     <!-- Icons -->
     <link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">
@@ -174,7 +174,7 @@
 
 <section class="hero-section">
     <div class="hero-content">
-        <h1 class="hero-title" data-i18n="hero_title">Bring Nature's Beauty to your Screen</h1>
+        <h1 class="hero-title" data-i18n="hero_title">Welcome to Green Wings Wallpapers</h1>
         <p class="hero-desc" data-i18n="hero_desc">Discover and download thousands of free high-definition wallpapers of majestic mountains and mysterious forests.</p>
     </div>
 </section>
@@ -207,6 +207,13 @@
 
     <!-- Filter bar = Quick Filter Pills + Dominant Color swatches. script.js hides the whole bar on the Favorites view. -->
     <div class="filter-bar" id="filter-bar">
+
+    <!-- Phones only (CSS shows it at <=650px). script.js moves the orientation + color groups into #filtersSheet there. -->
+    <button type="button" class="filters-btn" id="filtersBtn" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+        <span data-i18n="filters">Filters</span>
+        <span class="filters-badge" id="filtersBadge" aria-hidden="true" hidden>0</span>
+    </button>
 
     <!-- Quick Filter Pills. One tap = the same search as the header links (runSearch in script.js), so the
          existing /api/photos query, orientation filter, infinite scroll and ?q= URL all work unchanged.
@@ -351,6 +358,31 @@
             </ul>
             <h3 data-i18n="about_h_credits">Photo credits</h3>
             <p data-i18n="about_credits">Most photos come from Unsplash and are credited to their photographers. Visitors can also upload wallpapers, which are published after a quick review.</p>
+        </div>
+        <div class="info-foot">
+            <button type="button" class="info-btn" data-info-close data-i18n="info_close">Close</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- Mobile filters sheet: native <dialog> (same pattern as the info dialogs). Orientation + color groups are moved in here by script.js on phones. -->
+<dialog class="info-dialog filters-sheet" id="filtersSheet" aria-labelledby="filtersTitle">
+    <div class="info-shell">
+        <div class="info-head">
+            <h2 id="filtersTitle" data-i18n="filters">Filters</h2>
+            <button type="button" class="info-close" data-info-close aria-label="Close" data-i18n-attr="aria-label:info_close">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+        </div>
+        <div class="info-body filters-body">
+            <section class="filters-group">
+                <h3 data-i18n="orient_aria">Orientation</h3>
+                <div id="filtersSlotOrientation"></div>
+            </section>
+            <section class="filters-group">
+                <h3 data-i18n="filters_color">Color</h3>
+                <div id="filtersSlotColor"></div>
+            </section>
         </div>
         <div class="info-foot">
             <button type="button" class="info-btn" data-info-close data-i18n="info_close">Close</button>
@@ -669,11 +701,11 @@
 <button id="backToTop" class="back-to-top" title="Go to top" aria-label="Go to top" type="button" data-i18n-attr="title:back_top;aria-label:back_top">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
 </button>
-<script src="/static/js/script.js?v21" defer></script>
+<script src="/static/js/script.js?v31" defer></script>
 <script src="/static/js/auth.js?v2" defer></script>
-<script src="/static/js/blur-tool.js?v3" defer></script>
+<script src="/static/js/blur-tool.js?v5" defer></script>
 <script src="/static/js/smart-preload.js?v1" defer></script>
-<script src="/static/js/gradient-studio.js?v3" defer></script>
+<script src="/static/js/gradient-studio.js?v5" defer></script>
 
 </body>
 </html>

@@ -1314,9 +1314,32 @@ a.logo { text-decoration: none; }
 @media (max-width: 900px) {
     .detail { display: block; height: auto; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
     .detail-media { height: 50vh; height: 50dvh; }
-    .detail-info { overflow: visible; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+    .detail-info { overflow: visible; padding-bottom: 0; }   /* the pinned bar below carries the bottom padding */
+    /* Pinned action bar: sticks to the bottom of the scrolling card (.detail). At the end of the scroll it sits
+       in its natural place, so nothing is ever hidden behind it. Logical properties only, so RTL mirrors itself. */
+    .detail-actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;                         /* above .lightbox-nav (2) while the photo scrolls underneath */
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-inline: -22px;               /* full card width: cancels .detail-info's 22px side padding */
+        padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px));
+        padding-inline: 22px;
+        background: var(--surface);
+        border-block-start: 1px solid var(--border);
+    }
+    .detail-actions > :first-child { grid-column: 1 / -1; }   /* main download = full width */
+    .detail-actions .download-btn,
+    .detail-actions .set-btn,
+    .detail-actions .detail-fav-btn { min-height: 44px; padding: 8px 10px; font-size: 0.88rem; }
+    .detail-actions .btn-label { min-width: 0; overflow-wrap: anywhere; }
 }
-
+/* Short landscape phones: a pinned bar would eat most of the card, so it scrolls with the content again */
+@media (max-width: 900px) and (max-height: 520px) {
+    .detail-actions { position: static; }
+}
 /* ===== MENU DROPDOWN (Upload + Contact) ===== */
 .menu-btn {
     display: inline-flex;
@@ -1667,7 +1690,8 @@ html.gs-lock { overflow: hidden; }
     --gs-accent-ink: var(--on-accent);
     --gs-danger: var(--error);
     --gs-r: 0.5625;               /* preview aspect ratio, set by JS */
-    --gs-stage-h: 46vh;
+    --gs-stage-h: 46vh;           /* fallback / phone preview height */
+    --gs-stage-min: clamp(180px, 30vh, 320px);   /* desktop: smallest the preview area may get */
 
     margin: auto;                 /* the global "* { margin: 0 }" reset removes the dialog's default centring */
     padding: 0;
@@ -1711,35 +1735,59 @@ html.gs-lock { overflow: hidden; }
     cursor: pointer;
 }
 
+/* Desktop: two columns, placed by grid area.
+     left  = live preview (takes all spare height) + Size / Format / Smooth banding
+     right = Presets / Colors / Angle
+   The panel spans both rows, so the preview row is simply "panel height minus the export row". */
 .gs-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    gap: 22px;
+    grid-template-rows: minmax(var(--gs-stage-min), 1fr) auto;
+    grid-template-areas:
+        "stage  panel"
+        "export panel";
+    gap: 16px 22px;
     padding: 20px;
     overflow: auto;
     overscroll-behavior: contain;
 }
 
-/* live preview: a plain CSS gradient, shaped like the wallpaper that will be exported */
+/* The stage is a size container: it takes whatever height is left, and the preview is
+   fitted inside it by its own aspect ratio ("contain" behaviour, never stretched). */
 .gs-stage {
-    align-self: start;
-    position: sticky;
-    inset-block-start: 0;
+    grid-area: stage;
+    container-type: size;
     display: grid;
     place-items: center;
-    z-index: 1;
-    background: var(--gs-bg);
+    min-block-size: 0;
 }
 .gs-preview {
-    aspect-ratio: var(--gs-r);
-    inline-size: min(100%, calc(var(--gs-stage-h) * var(--gs-r)));
+    aspect-ratio: var(--gs-r);                                   /* same ratio as the exported image */
+    inline-size: min(100%, calc(var(--gs-stage-h) * var(--gs-r)));   /* fallback without container units */
     border-radius: 16px;
     /*noinspection CssUnresolvedCustomProperty*/
     background: var(--grad-css, linear-gradient(160deg, #0b3d2e, #1f8a5b, #a8e6a1));
-    box-shadow: 0 0 0 1px var(--gs-line), 0 18px 40px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 0 0 1px var(--gs-line), 0 12px 28px rgba(0, 0, 0, 0.3);
+}
+@supports (width: 1cqw) {
+    .gs-preview { inline-size: min(100cqw, calc(100cqh * var(--gs-r))); }
 }
 
-.gs-panel { display: grid; gap: 18px; align-content: start; min-inline-size: 0; }
+.gs-panel {
+    grid-area: panel;
+    display: grid;
+    gap: 18px;
+    align-content: start;
+    min-inline-size: 0;
+}
+.gs-export {
+    grid-area: export;
+    display: grid;
+    gap: 18px;
+    align-content: start;
+    min-inline-size: 0;
+}
+
 .gs-sec { display: grid; gap: 10px; min-inline-size: 0; border: 0; }
 .gs-label { font-size: 0.9rem; font-weight: 600; color: var(--gs-muted); }
 
@@ -1792,7 +1840,13 @@ html.gs-lock { overflow: hidden; }
 .gs-swatch::-webkit-color-swatch-wrapper { padding: 0; }
 .gs-swatch::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .gs-swatch::-moz-color-swatch { border: 0; border-radius: 8px; }
-.gs-hex { font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--gs-muted); }
+.gs-hex {
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--gs-muted);
+    direction: ltr;               /* "#0B3D2E" must never render as "0B3D2E#" in Arabic */
+    unicode-bidi: isolate;
+}
 
 .gs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .gs-check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
@@ -1878,7 +1932,7 @@ html.gs-lock { overflow: hidden; }
 .gs-status { font-size: 0.85rem; color: var(--gs-muted); min-block-size: 1.2em; }
 .gs-status.is-error { color: var(--gs-danger); }
 
-/* phones: full-screen sheet, preview stays pinned while the controls scroll */
+/* phones: full-screen sheet, one stacked column: preview, presets/colors/angle, size/format */
 @media (max-width: 720px) {
     .gs-dialog {
         inline-size: 100vw;
@@ -1893,11 +1947,55 @@ html.gs-lock { overflow: hidden; }
     }
     .gs-shell { block-size: 100%; max-block-size: none; }
     .gs-head { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
-    .gs-body { grid-template-columns: 1fr; gap: 16px; padding: 12px 16px 20px; }
-    .gs-stage { padding-block-end: 8px; }
+    .gs-body {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto auto;
+        grid-template-areas:
+            "stage"
+            "panel"
+            "export";
+        gap: 16px;
+        padding: 12px 16px 20px;
+    }
+    .gs-stage {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 1;
+        block-size: var(--gs-stage-h);
+        padding-block-end: 8px;
+        background: var(--gs-bg);
+    }
     .gs-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
-}
 
+    /* Three color items on ONE row: swatch above its hex code, so it also fits 320px phones */
+    .gs-colors {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .gs-color {
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-inline-size: 0;
+        padding: 8px 4px;
+    }
+    .gs-hex { font-size: 0.72rem; white-space: nowrap; text-align: center; }
+
+    /* Sticky preview. A grid item can only stick inside its own grid row (which is exactly as tall
+       as the stage), so it scrolled away with that row. In a flex column the containing block is the
+       whole scrolling content, so the stage stays pinned. */
+    .gs-body {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-block-size: 0;
+        padding: 0 16px 20px;     /* top padding moves to the stage so it doesn't jump when it sticks */
+    }
+    .gs-body > * { flex: none; }  /* the scroller must scroll, not squash the preview */
+    .gs-stage { padding-block-start: 12px; }
+}
 
 /* ==========================================================================
    DOMINANT COLOR FILTER (swatches next to / below the Quick Filter Pills)
@@ -2493,9 +2591,191 @@ button.menu-item { background: none; border: 0; text-align: start; color: var(--
     .logo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
+/* ==========================================================================
+   LOCK + HOME SET BUTTON (lightbox panel)
+   Theme variables only (--accent-text is #10b981 in Dark). Same size and spacing as the other panel
+   buttons. No transitions or animations (site-wide rule). Label may wrap on 360px phones.
+   ========================================================================== */
+.set-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    background: transparent;
+    color: var(--accent-text);
+    border: 1px solid var(--accent-text);
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.set-btn .icon { width: 18px; height: 18px; }
+.set-btn .btn-label { min-width: 0; overflow-wrap: anywhere; }
+.set-btn:disabled { opacity: 0.6; cursor: wait; }
+.set-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) {
+    .set-btn:hover:not(:disabled) {
+        background: var(--green);
+        border-color: var(--green);
+        color: var(--on-accent);
+    }
+}
+[dir="rtl"] .set-btn { line-height: 1.5; }
+@media (max-width: 400px) {
+    .set-btn { padding: 10px 12px; font-size: 0.9rem; }
+}
 
 
 
+/* ==========================================================================
+   SKELETON PLACEHOLDERS (static blocks: no shimmer, no animation, no transition)
+   Same box model as .card (border, radius, card-media aspect-ratio, card-info padding, title + subtitle
+   line heights) so the grid does not jump when the real cards replace them. Colours come from theme
+   variables, so Dark / Light need no overrides. Not .card on purpose: script.js counts .card elements.
+   ========================================================================== */
+.skeleton-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background-color: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+}
+.skeleton-media {
+    flex-shrink: 0;
+    inline-size: 100%;
+    aspect-ratio: 16 / 10;
+    background-color: var(--img-bg);
+}
+.grid-layout.is-portrait .skeleton-media { aspect-ratio: 3 / 4; }
+@media (min-width: 651px) and (max-width: 1180px) {
+    .skeleton-media { aspect-ratio: 4 / 3; }   /* same as .card img; the portrait rule above still wins by specificity */
+}
+.skeleton-info { padding: clamp(16px, 3vw, 25px); }
+.skeleton-line {
+    background-color: var(--border);
+    border-radius: 6px;
+}
+.skeleton-line.is-title {
+    inline-size: 68%;
+    block-size: 1.5rem;
+    margin-block-end: 10px;
+}
+.skeleton-line.is-sub {
+    inline-size: 46%;
+    block-size: 1.2rem;
+    margin-block-end: 20px;
+}
+
+/* ==========================================================================
+   VIEW SNAPSHOTS: cards put back from memory render in full, so the saved scroll offset is exact.
+   (Skipped off-screen cards are measured at the 460px estimate, which would shift the page.)
+   No transitions or animations.
+   ========================================================================== */
+.card.is-restored { content-visibility: visible; }
+
+/* ==========================================================================
+   MOBILE FILTERS SHEET (<=650px): one "Filters" button + a native <dialog> bottom sheet.
+   Theme variables + logical properties only: Dark/Light and RTL need no overrides.
+   No transitions or animations (site-wide rule). Desktop is untouched: the button is
+   display:none above 650px and the sheet never opens there.
+   ========================================================================== */
+.filters-btn { display: none; }
+
+.filters-badge {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 20px;
+    block-size: 20px;
+    padding-inline: 6px;
+    background: var(--green);
+    color: var(--on-accent);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 650px) {
+    /* same height / pill shape as .category-pill, so the row stays level */
+    .filters-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex: 0 0 auto;
+        min-height: 40px;
+        padding: 8px 14px;
+        background: var(--surface);
+        color: var(--text-strong);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        line-height: 1.3;
+        white-space: nowrap;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .filters-btn .icon { width: 16px; height: 16px; }
+    .filters-btn.is-active { border-color: var(--accent-text); }
+    .filters-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    /* Button + pills on ONE row: the pills scroll sideways instead of wrapping under the button */
+    .filter-bar { flex-wrap: nowrap; gap: 8px; }
+    .filter-bar .category-pills { flex: 1 1 0; }
+
+    /* the plan's "tighter hero": wallpapers appear sooner (phones only) */
+    .hero-section { padding: 32px 20px 24px; }
+}
+
+/* ----- the sheet (pinned to the bottom; overrides .info-dialog, which comes earlier) ----- */
+.filters-sheet {
+    inset-block: auto 0;
+    inset-inline: 0;
+    margin: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    block-size: auto;
+    max-block-size: 85vh;
+    max-block-size: 85dvh;
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+}
+.filters-sheet .info-shell { max-block-size: 85vh; max-block-size: 85dvh; }
+.filters-sheet .info-foot { padding-block-end: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.filters-sheet .info-foot .info-btn { inline-size: 100%; }
+
+.filters-body { gap: 20px; }
+.filters-group { display: grid; gap: 10px; min-inline-size: 0; }
+.filters-group h3 { margin-block-start: 0; }
+
+/* the moved groups: full width, bigger tap targets */
+.filters-sheet .orientation-filter button { min-height: 44px; }
+.filters-sheet .color-filter {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-items: center;
+    gap: 16px 8px;
+    inline-size: 100%;
+    padding: 16px 12px;
+    border-radius: 14px;
+}
+.filters-sheet .color-swatch { inline-size: 36px; block-size: 36px; }
+
+@media (min-width: 651px) {
+    .filters-sheet { display: none; }
+}
 
 
 
