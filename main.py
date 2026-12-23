@@ -1162,7 +1162,6 @@ PHOTO_BANNED_RE = re.compile(r"\b(?:" + "|".join(re.escape(k) for k in PHOTO_BAN
 ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
 _AR_MARKS = re.compile(r"[\u0640\u064B-\u065F\u0670]")        # tatweel + diacritics
 
-
 def _ar_norm(word: str) -> str:
     word = _AR_MARKS.sub("", word)
     for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ى", "ي"), ("ة", "ه")):

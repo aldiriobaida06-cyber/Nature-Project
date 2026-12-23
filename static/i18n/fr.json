@@ -1,4 +1,12 @@
 {
+  "filters": "Filtres",
+  "filters_active": "Filtres ({n} actifs)",
+  "filters_color": "Couleur",
+  "save_screen": "Enregistrer dans Photos ({w}×{h})",
+  "save_photos": "Enregistrer dans Photos",
+   "save_set": "Enregistrer le duo Verrouillage + Accueil dans Photos",
+  "save_set_ok": "Enregistré dans Photos : utilisez l’image nette pour l’écran verrouillé et l’image floutée, plus sombre, pour l’écran d’accueil.",
+  "save_retry": "Téléchargée dans l’app Fichiers. Touchez de nouveau le bouton pour l’enregistrer dans Photos.",
   "section_latest": "Découvrez des fonds d’écran nature",
   "doc_title": "Green Wings - Fonds d’écran HD",
   "no_results": "Désolé, nous n’avons trouvé aucun résultat pour cette recherche. Veuillez essayer d’autres mots-clés.",
@@ -263,5 +271,8 @@
   "pp_third": "Render, Supabase et Unsplash sont établis aux États-Unis ou font appel à des prestataires dans des pays tiers ; des données personnelles peuvent donc être traitées en dehors de l’UE/EEE. Selon ses propres déclarations, Render Services, Inc. est certifiée au titre du cadre de protection des données UE–États-Unis (décision d’adéquation, art. 45 RGPD), et son contrat de sous-traitance contient en outre des clauses contractuelles types (art. 46, par. 2, point c), RGPD). Pour Supabase, y compris les comptes utilisateurs et les favoris dans le cloud, les transferts vers des pays tiers reposent sur les clauses contractuelles types de la Commission européenne (décision d’exécution (UE) 2021/914) figurant dans le contrat de sous-traitance. Si vous vous connectez avec Google ou X, ces fournisseurs traitent vos données conformément à leurs propres politiques de confidentialité, éventuellement aussi en dehors de l’UE/EEE. Lorsque votre navigateur charge des photos directement depuis Unsplash, la connexion est établie à la demande de votre navigateur et la politique de confidentialité d’Unsplash s’applique.",
   "pp_ret": "Les fichiers journaux du serveur ne sont conservés que temporairement, puis supprimés automatiquement. Les messages de contact sont supprimés une fois votre demande traitée et en l’absence d’obligation légale de conservation. Les fonds d’écran téléversés sont conservés jusqu’à ce que nous les retirions ou que vous demandiez leur suppression. Les données du compte (adresse e-mail, identifiant utilisateur, données de connexion) et les favoris dans le cloud sont conservés jusqu’à la suppression de votre compte et effacés à ce moment-là ; les journaux techniques de connexion ne sont conservés que pendant la durée limitée nécessaire à la sécurité.",
   "pp_r3": "Effacement (art. 17 RGPD) ; pour votre compte, également directement dans l’application via « Supprimer le compte »",
-  "pp_misc": "Le traitement des données des journaux du serveur est techniquement nécessaire au fonctionnement du site. La saisie de données dans le formulaire de contact, lors d’un téléversement ou lors de la création d’un compte est facultative ; sans elles, nous ne pouvons ni répondre à votre message, ni proposer la fonction de téléversement, ni synchroniser vos favoris entre vos appareils. Il n’y a pas de prise de décision automatisée, y compris de profilage."
+  "pp_misc": "Le traitement des données des journaux du serveur est techniquement nécessaire au fonctionnement du site. La saisie de données dans le formulaire de contact, lors d’un téléversement ou lors de la création d’un compte est facultative ; sans elles, nous ne pouvons ni répondre à votre message, ni proposer la fonction de téléversement, ni synchroniser vos favoris entre vos appareils. Il n’y a pas de prise de décision automatisée, y compris de profilage.",
+  "dl_set": "Télécharger le duo Verrouillage + Accueil",
+  "dl_set_ok": "Enregistré ! Utilisez le fichier -lock pour l’écran de verrouillage et -home pour l’écran d’accueil.",
+  "dl_set_fail": "Impossible de créer le duo. Veuillez réessayer."
 }

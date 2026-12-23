@@ -9,7 +9,8 @@ const $ = sel => document.querySelector(sel);
    - Dynamic texts: t('key', { vars })
    Only textContent / setAttribute are used (never innerHTML), so the
    existing XSS protections are untouched.
-   Unsplash search keywords are NOT translated (they stay English).
+     Search keywords are translated to English on the client before /api/photos is called
+   (see "multilingual search keyword mapping" below). No translation API is used.
    ===================================================================== */
 
 const LANG_KEY = 'greenWingsLang';
@@ -58,6 +59,9 @@ const TRANSLATIONS = {
         orient_all: 'All',
         blur_label: 'Background blur',
         blur_aria: 'Blur amount',
+        dl_set: 'Download Lock + Home Set',
+        dl_set_ok: 'Lock + Home set saved. Use the -lock file on your lock screen and the -home file on your home screen.',
+        dl_set_fail: 'Could not create the Lock + Home set. Please try again.',
         dl_blur_fail: 'Could not create the blurred image. Please try again, or set the blur to 0.',
         orient_landscape: 'Landscape',
         orient_portrait: 'Portrait',
@@ -149,7 +153,14 @@ const TRANSLATIONS = {
         color_neutral: 'Neutral / Earth',
         color_none: 'No wallpapers match this color yet. Try another color.',
         color_no_more: 'No more wallpapers in this color for this search.',
-
+        filters: 'Filters',
+        filters_active: 'Filters ({n} active)',
+        filters_color: 'Color',
+        save_screen: 'Save to Photos ({w}×{h})',
+        save_photos: 'Save to Photos',
+       save_retry: 'Downloaded to your Files app instead. Tap the button again to save it to Photos.',
+        save_set: 'Save Lock + Home Set to Photos',
+        save_set_ok: 'Saved to Photos: use the sharp image for your lock screen and the blurred, darker one for your home screen.',
         footer_nav_aria: 'Footer',
         footer_about: 'About',
         support_btn: 'Buy me a coffee',
@@ -278,7 +289,7 @@ const packLoads = {};
 function loadPack(code) {
     if (TRANSLATIONS[code]) return Promise.resolve(true);
     if (!packLoads[code]) {
-        packLoads[code] = fetch(`/static/i18n/${code}.json?v3`)       // bump when a file changes (sw.js SHELL_ASSETS too)
+        packLoads[code] = fetch(`/static/i18n/${code}.json?v7`)       // bump when a file changes (sw.js SHELL_ASSETS too)
             .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
             .then(pack => { TRANSLATIONS[code] = pack; return true; })
             .catch(() => { delete packLoads[code]; return false; });   // offline / missing: stay on the current language
@@ -433,6 +444,19 @@ function unsplashLink(url) {
         Object.entries(UTM).forEach(([k, v]) => u.searchParams.set(k, v));
         return u.toString();
     } catch { return null; }
+}
+
+// Unsplash's image CDN sets two cookies (azk, azk-ss) on image responses, which Chrome flags as third-party cookies.
+// An <img> with crossorigin="anonymous" is requested WITHOUT credentials, so the browser ignores those Set-Cookie
+// headers. Only Unsplash hosts get it: local /static/ files and Supabase uploads stay exactly as they were.
+// Call it BEFORE img.src / img.srcset are set: changing it afterwards makes the browser load the image twice.
+function isUnsplashImage(url) {
+    try { return isUnsplashHost(new URL(url, location.href)); } catch { return false; }
+}
+
+function applyImageCors(img, url) {
+    if (isUnsplashImage(url)) img.crossOrigin = 'anonymous';
+    else img.removeAttribute('crossorigin');      // matters for #modalImg, which is re-used for every photo
 }
 
 function trackDownload(photoId, downloadLocation) {
@@ -697,7 +721,8 @@ function loadOrientation() {
 const wallpaperRegistry = new Map();   // imageUrl -> metadata (favorites, smart download)
 let currentView = 'home';              // 'home' | 'search' | 'favorites'
 let latestRequest = 0;                 // ignores out-of-date responses
-let currentQuery = '';
+let currentQuery = '';                 // what the visitor typed (shown in the heading / URL)
+let currentApiQuery = '';              // English keyword actually sent to /api/photos (also reused for "Load more")
 let nextCursor = null;                 // opaque cursor for the next page of results (null = no more)
 let loadingMore = false;               // a "next page" request is running (infinite scroll never overlaps them)
 let autoPaused = false;                // an automatic load failed / found nothing new: only the button loads more
@@ -711,6 +736,7 @@ let featuredFailed = false;            // first load failed: the banner stays hi
 const PHOTO_ID_RE = /^[A-Za-z0-9_-]{6,32}$/;   // same rule as the server
 
 function paintOrientation() {
+    syncFilters();
     if (!orientationBar) return;
     orientationBar.querySelectorAll('button[data-orientation]').forEach(b => {
         const on = b.dataset.orientation === orientation;
@@ -741,6 +767,261 @@ function matchesOrientation(item) {
 // Used for typed searches AND for ?q= links, so both behave the same.
 function cleanSearchTerm(raw) {
     return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, MAX_QUERY_LENGTH).toLowerCase();
+}
+
+/* =====================================================================
+   Multilingual search keyword mapping (en, ar, de, es, fr, nl)
+   - runs in the browser, no network calls, no paid API
+   - "Wald" (de) and "forest" (en) both become the API query "forest", so they share one server cache entry
+   - de / es / fr / nl words and phrases are translated; English and unknown words stay untouched
+   - Arabic words are skipped here and handed to gwwLegacyArabicToEnglish() (see below)
+   ===================================================================== */
+
+const GWW_LANG_ORDER = ['de', 'es', 'fr', 'nl'];
+const GWW_MAX_PHRASE_WORDS = 3;
+const GWW_ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+
+// ---- Arabic -> English: exact port of to_english_query() in main.py (same entries, same rules) ----
+const GWW_AR_SERVER_RE = /[\u0600-\u06FF]/;              // same range as ARABIC_RE in main.py
+const GWW_AR_MARKS_RE = /[\u0640\u064B-\u065F\u0670]/g;  // tatweel + diacritics (_AR_MARKS in main.py)
+
+function gwwArNormalize(word) {
+    return String(word)
+        .replace(GWW_AR_MARKS_RE, '')
+        .replace(/\u0623/g, '\u0627')    // أ -> ا
+        .replace(/\u0625/g, '\u0627')    // إ -> ا
+        .replace(/\u0622/g, '\u0627')    // آ -> ا
+        .replace(/\u0649/g, '\u064A')    // ى -> ي
+        .replace(/\u0629/g, '\u0647');   // ة -> ه
+}
+
+// Copied 1:1 from _AR_TO_EN_RAW in main.py. Keys are normalized when the lookup map is built below.
+const GWW_AR_TO_EN_RAW = {
+    "غابة": "forest", "غابات": "forest", "شجرة": "tree", "أشجار": "trees", "اشجار": "trees",
+    "جبل": "mountain", "جبال": "mountains", "قمة": "peak", "وادي": "valley", "تلال": "hills",
+    "بحر": "sea", "محيط": "ocean", "محيطات": "ocean", "شاطئ": "beach", "موج": "waves", "أمواج": "waves",
+    "بحيرة": "lake", "نهر": "river", "شلال": "waterfall", "جزيرة": "island",
+    "غروب": "sunset", "شروق": "sunrise", "سماء": "sky", "غيوم": "clouds", "نجوم": "stars",
+    "قمر": "moon", "ثلج": "snow", "مطر": "rain", "ضباب": "fog", "صحراء": "desert", "كثبان": "dunes",
+    "زهور": "flowers", "زهرة": "flower", "ورد": "flowers", "طبيعة": "nature",
+    "خريف": "autumn", "شتاء": "winter", "ربيع": "spring", "صيف": "summer"
+};
+
+const GWW_AR_TO_EN = new Map(
+    Object.keys(GWW_AR_TO_EN_RAW).map(function (key) { return [gwwArNormalize(key), GWW_AR_TO_EN_RAW[key]]; })
+);
+
+// Latin words pass through; known Arabic words are translated (also without the "ال" prefix);
+// unknown Arabic words are dropped, exactly like the server does.
+function gwwLegacyArabicToEnglish(text) {
+    const out = [];
+    String(text == null ? '' : text).split(/\s+/).filter(Boolean).forEach(function (word) {
+        if (!GWW_AR_SERVER_RE.test(word)) {
+            out.push(word);
+            return;
+        }
+        const n = gwwArNormalize(word);
+        const base = n.startsWith('\u0627\u0644') && n.length > 3 ? n.slice(2) : n;   // strip "ال" ("the")
+        const hit = GWW_AR_TO_EN.get(n) || GWW_AR_TO_EN.get(base);
+        if (hit) out.push(hit);
+    });
+    return out.join(' ');
+}
+
+// English search term -> native words per language. Write them naturally (accents, umlauts); they are folded automatically.
+const GWW_TERM_DICTIONARY = {
+  forest:   { de: ['Wald', 'Wälder', 'Forst'], es: ['bosque', 'bosques'], fr: ['forêt', 'forêts', 'bois'], nl: ['bos', 'bossen', 'woud'] },
+  mountain: { de: ['Berg', 'Berge', 'Gebirge'], es: ['montaña', 'montañas', 'monte', 'montes'], fr: ['montagne', 'montagnes'], nl: ['berg', 'bergen', 'gebergte'] },
+  ocean:    { de: ['Ozean', 'Ozeane', 'Meer', 'Meere'], es: ['océano', 'océanos', 'mar', 'mares'], fr: ['océan', 'océans', 'mer', 'mers'], nl: ['oceaan', 'oceanen', 'zee', 'zeeën'] },
+  lake:     { de: ['See', 'Seen'], es: ['lago', 'lagos'], fr: ['lac', 'lacs'], nl: ['meer', 'meren'] },
+  sunset:   { de: ['Sonnenuntergang', 'Sonnenuntergänge', 'Abendrot'], es: ['atardecer', 'atardeceres', 'ocaso', 'puesta de sol', 'puesta del sol'], fr: ['coucher de soleil', 'couchers de soleil'], nl: ['zonsondergang', 'zonsondergangen'] },
+  sunrise:  { de: ['Sonnenaufgang', 'Sonnenaufgänge', 'Morgenrot'], es: ['amanecer', 'amaneceres', 'alba', 'salida del sol', 'salida de sol'], fr: ['lever de soleil', 'levers de soleil', 'aube'], nl: ['zonsopgang', 'zonsopgangen'] },
+  night:    { de: ['Nacht', 'Nächte', 'nachts'], es: ['noche', 'noches', 'nocturno', 'nocturna'], fr: ['nuit', 'nuits', 'nocturne'], nl: ['nacht', 'nachten', 'nachtelijk'] },
+  stars:    { de: ['Sterne', 'Stern', 'Sternen'], es: ['estrellas', 'estrella'], fr: ['étoiles', 'étoile'], nl: ['sterren', 'ster'] },
+  'starry sky': { de: ['Sternenhimmel'], es: ['cielo estrellado'], fr: ['ciel étoilé'], nl: ['sterrenhemel'] },
+  snow:     { de: ['Schnee', 'verschneit'], es: ['nieve', 'nevado', 'nevada'], fr: ['neige', 'neigeux', 'enneigé', 'enneigée'], nl: ['sneeuw', 'besneeuwd'] },
+  winter:   { de: ['Winter'], es: ['invierno'], fr: ['hiver'], nl: ['winter'] },
+  autumn:   { de: ['Herbst'], es: ['otoño'], fr: ['automne', 'automnal'], nl: ['herfst'] },
+  spring:   { de: ['Frühling', 'Frühjahr'], es: ['primavera'], fr: ['printemps'], nl: ['lente', 'voorjaar'] },
+  summer:   { de: ['Sommer'], es: ['verano'], fr: ['été'], nl: ['zomer'] },
+  desert:   { de: ['Wüste', 'Wüsten'], es: ['desierto', 'desiertos'], fr: ['désert', 'déserts'], nl: ['woestijn', 'woestijnen'] },
+  waterfall:{ de: ['Wasserfall', 'Wasserfälle'], es: ['cascada', 'cascadas', 'catarata', 'cataratas'], fr: ['cascade', 'cascades', "chute d'eau", "chutes d'eau"], nl: ['waterval', 'watervallen'] },
+  rain:     { de: ['Regen', 'regnerisch'], es: ['lluvia', 'lluvias', 'lluvioso'], fr: ['pluie', 'pluies', 'pluvieux'], nl: ['regen', 'regenachtig'] },
+  fog:      { de: ['Nebel', 'neblig'], es: ['niebla', 'neblina'], fr: ['brouillard', 'brume'], nl: ['nevel', 'mistig'] },
+  clouds:   { de: ['Wolken', 'Wolke', 'bewölkt'], es: ['nubes', 'nube', 'nublado'], fr: ['nuages', 'nuage', 'nuageux'], nl: ['wolken', 'wolk', 'bewolkt'] },
+  flowers:  { de: ['Blumen', 'Blume', 'Blüten', 'Blüte'], es: ['flores', 'flor'], fr: ['fleurs', 'fleur'], nl: ['bloemen', 'bloem'] },
+  dark:     { de: ['dunkel', 'finster'], es: ['oscuro', 'oscura', 'oscuros', 'oscuras'], fr: ['sombre', 'sombres', 'foncé', 'foncée'], nl: ['donker', 'duister'] },
+  minimal:  { de: ['minimalistisch', 'Minimalismus'], es: ['minimalista', 'minimalismo'], fr: ['minimaliste', 'minimalisme'], nl: ['minimalistisch', 'minimalisme'] },
+  green:    { de: ['grün', 'grüne', 'grünes'], es: ['verde', 'verdes'], fr: ['vert', 'verte', 'verts', 'vertes'], nl: ['groen', 'groene'] },
+  blue:     { de: ['blau', 'blaue', 'blaues'], es: ['azul', 'azules'], fr: ['bleu', 'bleue', 'bleus', 'bleues'], nl: ['blauw', 'blauwe'] },
+  aesthetic:{ de: ['ästhetisch', 'Ästhetik'], es: ['estético', 'estética', 'estéticos', 'estéticas'], fr: ['esthétique', 'esthétiques'], nl: ['esthetisch', 'estetisch'] },
+  sun:      { de: ['Sonne'], es: ['sol'], fr: ['soleil'], nl: ['zon'] },
+  moon:     { de: ['Mond'], es: ['luna'], fr: ['lune'], nl: ['maan'] },
+  sky:      { de: ['Himmel'], es: ['cielo'], fr: ['ciel'], nl: ['lucht', 'hemel'] },
+  beach:    { de: ['Strand'], es: ['playa', 'playas'], fr: ['plage', 'plages'], nl: ['strand'] },
+  river:    { de: ['Fluss'], es: ['río', 'ríos'], fr: ['rivière', 'rivières', 'fleuve'], nl: ['rivier', 'rivieren'] },
+  tree:     { de: ['Baum', 'Bäume'], es: ['árbol', 'árboles'], fr: ['arbre', 'arbres'], nl: ['boom', 'bomen'] },
+  leaves:   { de: ['Blätter', 'Blatt'], es: ['hojas', 'hoja'], fr: ['feuilles', 'feuille'], nl: ['bladeren', 'blad'] },
+  black:    { de: ['schwarz'], es: ['negro', 'negra'], fr: ['noir', 'noire'], nl: ['zwart'] },
+  white:    { de: ['weiß'], es: ['blanco', 'blanca'], fr: ['blanc', 'blanche'], nl: ['wit'] }
+};
+
+// Folded "lang:word" keys that are also English words or well-known names. They are translated ONLY when the
+// UI language matches, so an English visitor typing "see", "Nevada", "Rio" or "Bergen" is never rewritten.
+const GWW_ENGLISH_COLLISIONS = new Set([
+  'de:see', 'de:seen', 'de:stern', 'de:strand',
+  'nl:strand', 'nl:boom', 'nl:wit', 'nl:bergen',
+  'fr:noir', 'fr:blanc',
+  'es:mar', 'es:sol', 'es:luna', 'es:rio', 'es:monte', 'es:nevada'
+]);
+
+function gwwStripToAscii(text) {
+    return text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/['’´`ʼ]/g, '')
+        .replace(/[^a-z0-9\s]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+// German convention: ä/ö/ü -> ae/oe/ue, ß -> ss (so "Wälder" and "Waelder" match).
+function gwwFoldGerman(text) {
+    return gwwStripToAscii(
+        String(text).normalize('NFC').toLowerCase()
+            .replace(/ß/g, 'ss')
+            .replace(/ä/g, 'ae')
+            .replace(/ö/g, 'oe')
+            .replace(/ü/g, 'ue')
+            .replace(/æ/g, 'ae')
+            .replace(/œ/g, 'oe')
+    );
+}
+
+// Plain fold: ä/ö/ü -> a/o/u (people typing "Wuste"), ñ -> n, é -> e, ç -> c ...
+function gwwFoldPlain(text) {
+    return gwwStripToAscii(
+        String(text).normalize('NFC').toLowerCase()
+            .replace(/ß/g, 'ss')
+            .replace(/æ/g, 'ae')
+            .replace(/œ/g, 'oe')
+    );
+}
+
+// Built once at load: folded key -> [{ lang, en, ambiguous }]
+const GWW_INDEX = (function gwwBuildIndex() {
+    const index = new Map();
+    Object.keys(GWW_TERM_DICTIONARY).forEach(function (en) {
+        GWW_LANG_ORDER.forEach(function (code) {
+            (GWW_TERM_DICTIONARY[en][code] || []).forEach(function (term) {
+                const germanKey = gwwFoldGerman(term);
+                const plainKey = gwwFoldPlain(term);
+                const ambiguous = GWW_ENGLISH_COLLISIONS.has(code + ':' + germanKey);
+                [germanKey, plainKey].forEach(function (key) {
+                    if (!key) return;
+                    if (!index.has(key)) index.set(key, []);
+                    const list = index.get(key);
+                    if (!list.some(function (e) { return e.lang === code && e.en === en; })) {
+                        list.push({ lang: code, en: en, ambiguous: ambiguous });
+                    }
+                });
+            });
+        });
+    });
+    return index;
+})();
+
+// English term for one word or phrase, or null if unknown.
+function gwwLookupPhrase(phrase, uiLang) {
+    const candidates = [gwwFoldGerman(phrase), gwwFoldPlain(phrase)];
+    for (let i = 0; i < candidates.length; i++) {
+        const key = candidates[i];
+        if (!key) continue;
+        const entries = GWW_INDEX.get(key);
+        if (!entries) continue;
+        const usable = entries.filter(function (e) { return !e.ambiguous || e.lang === uiLang; });
+        if (!usable.length) continue;
+        const preferred = usable.find(function (e) { return e.lang === uiLang; });
+        if (preferred) return preferred.en;
+        usable.sort(function (a, b) { return GWW_LANG_ORDER.indexOf(a.lang) - GWW_LANG_ORDER.indexOf(b.lang); });
+        return usable[0].en;
+    }
+    return null;
+}
+
+// raw query -> English API query. Trims, lower-cases, translates longest phrase first, then word by word.
+function gwwTranslateSearchQuery(rawQuery, uiLang, legacyTranslate) {
+    const cleaned = String(rawQuery == null ? '' : rawQuery).normalize('NFC').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return '';
+
+    const tokens = cleaned.split(' ');
+    const output = [];
+    let i = 0;
+
+    while (i < tokens.length) {
+        let translated = null;
+        let used = 1;
+
+        if (!GWW_ARABIC_RE.test(tokens[i])) {
+            const maxN = Math.min(GWW_MAX_PHRASE_WORDS, tokens.length - i);
+            for (let n = maxN; n >= 1; n--) {
+                const slice = tokens.slice(i, i + n);
+                if (slice.some(function (tk) { return GWW_ARABIC_RE.test(tk); })) continue;
+                const hit = gwwLookupPhrase(slice.join(' '), uiLang);
+                if (hit) { translated = hit; used = n; break; }
+            }
+        }
+
+        output.push(translated !== null ? translated : tokens[i]);
+        i += used;
+    }
+
+    let result = output.join(' ');
+    if (GWW_ARABIC_RE.test(result) && typeof legacyTranslate === 'function') {
+        result = legacyTranslate(result);
+    }
+
+    const words = String(result).replace(/\s+/g, ' ').trim().toLowerCase().split(' ');
+    return words.filter(function (w, idx) { return idx === 0 || w !== words[idx - 1]; })   // "wald bosque" -> "forest"
+        .join(' ')
+        .slice(0, MAX_QUERY_LENGTH);
+}
+
+// What the rest of the app calls. Uses the current UI language (`lang`).
+function translateSearchQuery(raw) {
+    return gwwTranslateSearchQuery(raw, lang, gwwLegacyArabicToEnglish);
+}
+
+// Optional: run gwwSelfTest() in the browser console.
+function gwwSelfTest() {
+    const cases = [
+        ['Wald', 'de', 'forest'],
+        ['  WÄLDER  ', 'de', 'forest'],
+        ['Waelder im Herbst', 'de', 'forest im autumn'],
+        ['Wuste', 'de', 'desert'],
+        ['Wüste bei Nacht', 'de', 'desert bei night'],
+        ['Sonnenuntergang am Strand', 'de', 'sunset am beach'],
+        ['weiß', 'de', 'white'],
+        ['puesta de sol', 'es', 'sunset'],
+        ['montaña nevada', 'es', 'mountain snow'],
+        ['otoño', 'es', 'autumn'],
+        ['forêt noire', 'fr', 'forest black'],
+        ["chute d'eau", 'fr', 'waterfall'],
+        ['coucher de soleil', 'fr', 'sunset'],
+        ['été', 'fr', 'summer'],
+        ['Meer', 'de', 'ocean'],
+        ['meer', 'nl', 'lake'],
+        ['zonsondergang boven zee', 'nl', 'sunset boven ocean'],
+        ['forest', 'en', 'forest'],
+        ['see', 'en', 'see'],
+        ['Nevada', 'en', 'nevada'],
+        ['Rio de Janeiro', 'en', 'rio de janeiro']
+    ];
+    cases.forEach(function (c) {
+        const got = gwwTranslateSearchQuery(c[0], c[1], null);
+        console.assert(got === c[2], 'FAIL "' + c[0] + '" (' + c[1] + ') -> "' + got + '", expected "' + c[2] + '"');
+    });
+    console.log('gwwSelfTest finished');
 }
 
 // Contact: close the menu and scroll to the form (scrollIntoView avoids a #hash change that would trigger popstate).
@@ -827,16 +1108,125 @@ $('#logo-link').addEventListener('click', e => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (uploadDetails) uploadDetails.open = false;
-    showHome();
+    showHome('push', { fresh: true });   // the logo always gives a new shuffle
 });
 
 /* ---------- views ---------- */
 const HOME_COUNT = 12;
 const HOME_ORIENTATION = 'landscape';   // 'portrait' if you'd rather lead with phone wallpapers
 
+
+/* ---------- view snapshots (memory only) ----------
+   Leaving Home / a results page keeps its card elements, scroll position and next-page cursor in this Map;
+   coming back puts them straight back (no request, no reshuffle). Favorites keeps only its scroll position,
+   because it is rebuilt from the favorites list. Nothing is written to localStorage / sessionStorage.
+   Cleared whenever orientation, color filter or language changes (see clearSnapshots() calls). */
+
+const SNAP_MAX = 5;                    // views kept at once, oldest dropped first
+const SNAP_MAX_CARDS = 500;            // cards kept across all snapshots, so memory stays light on phones
+const SNAP_TTL = 30 * 60 * 1000;       // a snapshot older than 30 minutes is not restored
+const viewSnapshots = new Map();       // key -> snapshot; insertion order = age
+let renderedOrientation = null;        // orientation the cards in the grid were fetched for
+let homeMixLoaded = false;             // Home shows the random mix, not only the 3 static cards
+
+const viewKey = () => (currentView === 'search' ? 'search:' + currentQuery : currentView);
+
+function clearSnapshots() { viewSnapshots.clear(); }
+function dropSnapshot(key) { viewSnapshots.delete(key); }
+
+function trimSnapshots() {
+    const cards = () => {
+        let n = 0;
+        viewSnapshots.forEach(s => { n += s.nodes ? s.nodes.length : 0; });
+        return n;
+    };
+    while (viewSnapshots.size > SNAP_MAX || cards() > SNAP_MAX_CARDS) {
+        viewSnapshots.delete(viewSnapshots.keys().next().value);
+    }
+}
+
+// Is the grid on screen worth keeping? Not while skeletons / an error / "no results" are showing (no .card),
+// not for Home before its mix has arrived, not if it was fetched for another orientation, not if it is huge.
+function canKeepGrid() {
+    if (renderedOrientation !== orientation) return false;
+    if (currentView === 'home' && !homeMixLoaded) return false;
+    return !!container.querySelector('.card') && container.children.length <= SNAP_MAX_CARDS;
+}
+
+// Call BEFORE the grid is replaced, while scrollY is still the position the person left at.
+// Same key = a refresh of the view we are on (orientation change, retry, language): nothing to keep.
+function rememberView(nextKey) {
+    const key = viewKey();
+    if (key === nextKey) return;
+    let entry = null;
+    if (key === 'favorites') {
+        entry = { nodes: null, scrollY: window.scrollY, at: Date.now(), orientation };
+    } else if (canKeepGrid()) {
+        entry = {
+            nodes: Array.from(container.children),
+            scrollY: window.scrollY,
+            at: Date.now(),
+            orientation,
+            query: currentQuery,
+            apiQuery: currentApiQuery,
+            cursor: nextCursor,
+            paused: autoPaused
+        };
+    }
+    viewSnapshots.delete(key);                      // re-inserting moves it to "newest"
+    if (entry) { viewSnapshots.set(key, entry); trimSnapshots(); }
+}
+
+// Home / results: put the kept cards back. Returns false when there is nothing usable (the caller then loads normally).
+function restoreView(key, historyMode) {
+    if (viewKey() === key) return false;
+    const snap = viewSnapshots.get(key);
+    if (!snap || !snap.nodes) return false;
+    viewSnapshots.delete(key);                      // the live grid owns these nodes again
+    if (snap.orientation !== orientation || Date.now() - snap.at > SNAP_TTL) return false;
+
+    latestRequest++;                                // cancels any request still in flight
+    renderedOrientation = snap.orientation;
+    container.replaceChildren(...snap.nodes);
+
+    if (key === 'home') {
+        homeMixLoaded = true;
+        searchInput.value = '';
+        setView('home', 'home');
+        syncUrl(historyMode);
+        renderUploaded();                           // an upload that finished loading while we were away
+    } else {
+        currentQuery = snap.query;
+        currentApiQuery = snap.apiQuery;
+        nextCursor = snap.cursor;
+        autoPaused = snap.paused;
+        setView('search', snap.query);
+        syncUrl(historyMode);
+        syncLoadMore();
+        watchSentinel();                            // sentinel still near the viewport? the next page loads
+    }
+
+    container.querySelectorAll('.card').forEach(card => card.classList.add('is-restored'));   // see the CSS
+    updateFavoriteButtons();                        // hearts may have changed while the cards were away
+    window.scrollTo({ top: snap.scrollY });         // same task as the DOM change, so the sentinel sees the final position
+    return true;
+}
+
+// Favorites: the list is rebuilt by the caller; this only puts the scroll position back (or goes to the top).
+function restoreFavoritesScroll() {
+    const snap = viewSnapshots.get('favorites');
+    viewSnapshots.delete('favorites');
+    if (snap && Date.now() - snap.at <= SNAP_TTL) {
+        container.querySelectorAll('.card').forEach(card => card.classList.add('is-restored'));
+        window.scrollTo({ top: snap.scrollY });
+    } else {
+        window.scrollTo({ top: 0 });
+    }
+}
 // Swaps the 3 static cards for a random mix. If anything fails, the static cards simply stay.
 async function loadHomeMix({ showLoading = false } = {}) {
     const requestId = ++latestRequest;
+    homeMixLoaded = false;
     if (showLoading) showMessage(t('loading'), null, 'loading');
 
     let results = [];
@@ -855,7 +1245,8 @@ async function loadHomeMix({ showLoading = false } = {}) {
     if (requestId !== latestRequest || currentView !== 'home') return;   // a newer action took over
 
     if (results.length) {
-        displayWallpapers(results);
+       displayWallpapers(results);
+        homeMixLoaded = true;
         renderUploaded();
     } else if (showLoading) {                  // failed after we cleared the grid: bring the static cards back
         container.innerHTML = HOME_HTML;
@@ -926,6 +1317,13 @@ function showHome(historyMode = 'push') {
 }
 
 function showFavoritesPage(historyMode = 'push') {
+    const arriving = viewKey() !== 'favorites';               // false for re-renders (heart toggle, language, sync)
+    rememberView('favorites');
+    renderFavoritesPage(historyMode);
+    if (arriving) restoreFavoritesScroll();                   // back where you were in the list (or the top)
+}
+
+function renderFavoritesPage(historyMode) {
     latestRequest++;                   // cancel any search still in flight
     setView('favorites', 'favorites');
     syncUrl(historyMode);
@@ -938,7 +1336,67 @@ function showFavoritesPage(historyMode = 'push') {
    `key` (optional) is a translation key: the message then carries data-i18n, so it is
    re-translated if the language is switched while it is on screen. */
 
+/* ---------- skeleton placeholders (static blocks, no shimmer) ----------
+   Shown instead of the "Loading..." text while a fresh page of results / the home mix is fetched.
+   They deliberately do NOT use the .card class: the colour filter, the lightbox list, the "fresh render"
+   check in displayWallpapers() and the .color-empty rule all count .card elements. */
+
+const SKELETON_MIN = 4;
+const SKELETON_MAX = 12;
+const EAGER_MAX = 6;                   // most images that may load eagerly (the first row)
+
+// Estimated number of grid columns (same breakpoints as .grid-layout in the CSS).
+function gridColumns() {
+    const width = container.clientWidth || window.innerWidth;
+    const min = container.classList.contains('is-portrait') ? 260 : 300;
+    const gap = 28;
+    return Math.max(1, Math.min(5, Math.floor((width + gap) / (min + gap))));
+}
+
+const aboveFoldCount = () => Math.min(EAGER_MAX, Math.max(2, gridColumns()));
+const skeletonCount = () => Math.min(SKELETON_MAX, Math.max(SKELETON_MIN, gridColumns() * 2));
+
+function buildSkeletonCard() {
+    const card = document.createElement('div');
+    card.className = 'skeleton-card';
+    card.setAttribute('aria-hidden', 'true');
+
+    const media = document.createElement('div');
+    media.className = 'skeleton-media';
+
+    const info = document.createElement('div');
+    info.className = 'skeleton-info';
+    const title = document.createElement('div');
+    title.className = 'skeleton-line is-title';
+    const sub = document.createElement('div');
+    sub.className = 'skeleton-line is-sub';
+    info.append(title, sub);
+
+    card.append(media, info);
+    return card;
+}
+
+function renderSkeletons() {
+    container.replaceChildren();
+    const fragment = document.createDocumentFragment();
+
+    // Screen readers still hear "Loading..." (the grid is aria-live). data-i18n keeps it translated.
+    const status = document.createElement('p');
+    status.className = 'sr-only';
+    status.dataset.i18n = 'loading';
+    status.textContent = t('loading');
+    fragment.append(status);
+
+    const count = skeletonCount();
+    for (let i = 0; i < count; i++) fragment.append(buildSkeletonCard());
+    container.appendChild(fragment);
+}
+
 function showMessage(text, color, key) {
+    if (key === 'loading') {               // loading state = skeleton blocks instead of a text line
+        renderSkeletons();
+        return;
+    }
     container.innerHTML = '';
     const p = document.createElement('p');
     p.style.cssText = `text-align:center;color:${color || 'var(--text)'};width:100%;grid-column:1/-1;`;
@@ -991,7 +1449,7 @@ function maybeLoadMore() {
     fetchWallpapers(currentQuery, { append: true });
 }
 
-async function fetchWallpapers(query, { append = false, historyMode = 'push', emptyRuns = 0 } = {}) {
+async function fetchWallpapers(query, { append = false, historyMode = 'push', emptyRuns = 0, toTop = false  } = {}) {
     if (append && (!nextCursor || loadingMore)) return;      // nothing left to load, or a page is already on its way
     const requestId = ++latestRequest;
     const cleanQuery = cleanSearchTerm(query) || 'nature';
@@ -1003,7 +1461,12 @@ async function fetchWallpapers(query, { append = false, historyMode = 'push', em
         loadMoreBtn.disabled = true;
         loadMoreBtn.textContent = t('loading');
     } else {
+        const nextKey = 'search:' + cleanQuery;
+        rememberView(nextKey);                              // keep the view we are leaving (position, cards, cursor)
+        if (restoreView(nextKey, historyMode)) return;      // a view we kept: no request, same scroll position
+        if (toTop) window.scrollTo({ top: 0 });             // moved here from runSearch, so the position is saved first
         currentQuery = cleanQuery;
+        currentApiQuery = translateSearchQuery(cleanQuery) || cleanQuery;   // computed once per search, so "Load more" cursors stay consistent
         nextCursor = null;
         autoPaused = false;
         setView('search', cleanQuery);
@@ -1012,7 +1475,7 @@ async function fetchWallpapers(query, { append = false, historyMode = 'push', em
     }
 
     try {
-        let url = `/api/photos?query=${encodeURIComponent(cleanQuery)}`;
+        let url = `/api/photos?query=${encodeURIComponent(currentApiQuery || cleanQuery)}`;
         if (append) url += `&cursor=${encodeURIComponent(nextCursor)}`;
         if (orientation !== 'any') url += `&orientation=${orientation}`;
 
@@ -1103,6 +1566,7 @@ if (orientationBar) {
         // Clicking the active button switches the filter off again ('any').
         orientation = btn.dataset.orientation === orientation ? 'any' : btn.dataset.orientation;
         storeOrientation();
+        clearSnapshots();                  // saved views were fetched for the old orientation
         paintOrientation();
         if (currentView === 'search') {
             fetchWallpapers(currentQuery, { historyMode: 'replace' });
@@ -1315,6 +1779,7 @@ function applyColorFilter(fresh) {
 }
 
 function paintColors() {
+    syncFilters();
     if (!colorBar) return;
     colorBar.querySelectorAll('button[data-color]').forEach(b => {
         b.setAttribute('aria-pressed', String(b.dataset.color === colorFilter));
@@ -1325,6 +1790,7 @@ function setColorFilter(next) {
     const value = COLOR_BUCKETS.includes(next) && next !== colorFilter ? next : '';   // tapping the active swatch = All colors
     if (value === colorFilter) return;
     colorFilter = value;
+    clearSnapshots();                                  // saved views were filtered for the old color
     paintColors();
     applyColorFilter();
     autoPaused = false;                                // a new color gets a fresh chance to auto-load
@@ -1339,6 +1805,71 @@ if (colorBar) {
     });
 }
 
+/* ---------- mobile filters sheet (<=650px) ----------
+   On phones the EXISTING orientation + color elements are moved into the <dialog>; on wider screens they go back
+   to where they were (marked by two comment nodes). Their click handlers live on the elements themselves, so
+   they travel along: a change inside the sheet runs the same code as before, including clearSnapshots().
+   The badge is computed from the state variables (orientation, colorFilter) and refreshed by paintOrientation()
+   / paintColors(), which every state change already calls. */
+
+const filtersBtn = $('#filtersBtn');
+const filtersBadge = $('#filtersBadge');
+const filtersSheet = $('#filtersSheet');
+const filtersSlotOrientation = $('#filtersSlotOrientation');
+const filtersSlotColor = $('#filtersSlotColor');
+const phoneMQ = window.matchMedia('(max-width: 650px)');
+const SHEET_OK = !!(filtersBtn && filtersSheet && orientationBar && colorBar && typeof filtersSheet.showModal === 'function');
+const orientHome = document.createComment('orientation-filter');
+const colorHome = document.createComment('color-filter');
+
+function syncFilters() {
+    if (!filtersBtn || !filtersBadge) return;
+    const n = (orientation !== 'any' ? 1 : 0) + (colorFilter ? 1 : 0);
+    filtersBadge.textContent = String(n);
+    filtersBadge.hidden = n === 0;
+    filtersBtn.classList.toggle('is-active', n > 0);
+    if (n > 0) filtersBtn.setAttribute('aria-label', t('filters_active', { n }));
+    else filtersBtn.removeAttribute('aria-label');          // the visible text is the name
+    if (filtersSheet && filtersSheet.open && currentView !== 'home' && currentView !== 'search') filtersSheet.close();
+}
+
+function placeFilters() {
+    if (!SHEET_OK) return;
+    if (phoneMQ.matches) {
+        filtersSlotOrientation.append(orientationBar);
+        filtersSlotColor.append(colorBar);
+    } else {
+        if (filtersSheet.open) filtersSheet.close();
+        orientHome.after(orientationBar);
+        colorHome.after(colorBar);
+    }
+}
+
+if (filtersBtn && !SHEET_OK) filtersBtn.hidden = true;     // no <dialog> support: the inline filters simply stay put
+
+if (SHEET_OK) {
+    orientationBar.before(orientHome);
+    colorBar.before(colorHome);
+
+    filtersBtn.addEventListener('click', () => {
+        if (filtersSheet.open) return;
+        document.documentElement.classList.add('info-lock');
+        filtersSheet.showModal();
+        const body = filtersSheet.querySelector('.info-body');
+        if (body) body.scrollTop = 0;
+    });
+
+    // Close on the dark backdrop, but not when a drag merely ends there (same as the info dialogs).
+    let pressedBackdrop = false;
+    filtersSheet.addEventListener('pointerdown', e => { pressedBackdrop = e.target === filtersSheet; });
+    filtersSheet.addEventListener('click', e => { if (e.target === filtersSheet && pressedBackdrop) filtersSheet.close(); });
+    filtersSheet.addEventListener('close', () => {
+        if (!document.querySelector('dialog[open]')) document.documentElement.classList.remove('info-lock');
+    });
+
+    phoneMQ.addEventListener('change', placeFilters);
+    placeFilters();
+}
 /* ---------- resolution badge ---------- */
 
 function getQualityLabel(w, h) {
@@ -1384,6 +1915,10 @@ const ICONS = {   // Lucide, 24x24 grid (ISC license)
         ['path', { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }]
     ],
     star: [['polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2' }]],
+    phone: [
+        ['rect', { x: '5', y: '2', width: '14', height: '20', rx: '2', ry: '2' }],
+        ['path', { d: 'M12 18h.01' }]
+    ],
 };
 
 // Same XSS-safe approach as downloadIcon(): DOM methods only, never innerHTML.
@@ -1419,7 +1954,7 @@ function downloadIcon() {
 }
 
 // labelKey (+ optional vars) instead of a fixed string, so the label follows the language switcher.
-function makeDownloadButton({ labelKey, vars, url, mode, key, photoId, secondary }) {
+function makeDownloadButton({ labelKey, vars, url, mode, key, photoId, secondary, save }) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'download-btn' + (secondary ? ' secondary' : '');
@@ -1427,6 +1962,7 @@ function makeDownloadButton({ labelKey, vars, url, mode, key, photoId, secondary
     if (mode) btn.dataset.mode = mode;
     if (key) btn.dataset.key = key;
     if (photoId) btn.dataset.photoId = photoId;
+    if (save) btn.dataset.save = '1';                  // iOS only (see GW_SAVE):
     const text = document.createElement('span');
     text.className = 'btn-label';
     text.dataset.i18n = labelKey;
@@ -1475,7 +2011,8 @@ function buildSubtitle(meta) {
     return p;
 }
 
-function buildWallpaperCard(meta) {
+// opts.eager = above the fold (load now); opts.priority = the single most important image (LCP candidate).
+function buildWallpaperCard(meta, opts = {}) {
     const { imageUrl, title } = meta;
     wallpaperRegistry.set(imageUrl, meta);
 
@@ -1486,8 +2023,10 @@ function buildWallpaperCard(meta) {
 
     const img = document.createElement('img');
     img.className = 'main-card-img';
-    img.loading = 'lazy';
+    applyImageCors(img, meta.thumbUrl || imageUrl);      // before srcset / src (Unsplash only)
+    img.loading = opts.eager ? 'eager' : 'lazy';
     img.decoding = 'async';
+    if (opts.priority) img.setAttribute('fetchpriority', 'high');
     if (meta.thumbSrcset) {
         img.sizes = THUMB_SIZES;
         img.srcset = meta.thumbSrcset;
@@ -1662,11 +2201,11 @@ const hasCard = key => !!container.querySelector(`.card[data-key="${CSS.escape(k
 
 // Returns how many NEW cards were added (0 when everything was a duplicate or empty).
 function displayWallpapers(items, empty, append = false) {
-    // "Append" onto a grid that holds no cards yet (e.g. only a loading message) behaves like a fresh render.
+    // "Append" onto a grid that holds no cards yet (e.g. only skeletons / a message) behaves like a fresh render.
     const fresh = !append || !container.querySelector('.card');
 
-    // Fresh render: always wipe old cards, old errors, and the "Loading..." text.
-    if (fresh) container.innerHTML = '';
+    // Fresh render: always wipe old cards, old errors, skeletons and the "Loading..." text.
+   if (fresh) { container.innerHTML = ''; renderedOrientation = orientation; }
 
     // Stable keys of everything already shown + everything accepted from this batch:
     // a photo can never be rendered twice, even if it comes back with a different URL.
@@ -1694,10 +2233,17 @@ function displayWallpapers(items, empty, append = false) {
         return 0;   // nothing renders underneath the message
     }
 
+    // Above the fold = the first row of a fresh render on Results / Favorites. On Home the hero and the
+    // Wallpaper of the Day sit above the grid, and later pages (append) are always below the fold: those stay lazy.
+    const eagerCount = fresh && currentView !== 'home' ? aboveFoldCount() : 0;
+
     // Build off-DOM, insert once: a single layout pass instead of one per card.
     const fragment = document.createDocumentFragment();
-    metas.forEach(meta => {
-        const card = buildWallpaperCard(meta);
+    metas.forEach((meta, index) => {
+        const card = buildWallpaperCard(meta, {
+            eager: index < eagerCount,
+            priority: index === 0 && eagerCount > 0
+        });
         attachQualityBadge(card, meta.width, meta.height);
         fragment.appendChild(card);
     });
@@ -1757,6 +2303,92 @@ async function loadUploadedWallpapers() {
     } catch { /* endpoint not available: ignore */ }
 }
 
+/* ---------- save to Photos (iOS / iPadOS share sheet) ----------
+   GW_SAVE.deliver(items, { key, fallback }) hands finished image blobs to the person:
+   - iOS / iPadOS with file sharing: the system share sheet ("Save Image" = Photos). All items go into ONE
+     navigator.share({ files }) call; if the sheet cannot take them together, they are plain downloads instead
+     (share is never called twice in a row).
+   - everything else (desktop, Android, old iOS): plain blob downloads, exactly as before.
+   Results: 'shared' | 'cancelled' (AbortError, not an error) | 'downloaded' | 'retry'.
+   'retry' = Safari refused the share because the tap's user activation had expired (NotAllowedError after the
+   crop / blur / gradient work). The items were downloaded as a fallback AND kept in memory for 2 minutes, so the
+   next tap can call GW_SAVE.take(key) and share them instantly, inside a fresh tap.
+   blur-tool.js and gradient-studio.js use the same object (window.GW_SAVE). */
+
+const GW_SAVE = (function () {
+    // Since iPadOS 13 an iPad reports itself as a Mac, so it is recognised by its touch screen.
+    const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const RETRY_MS = 2 * 60 * 1000;
+    let pending = null;                                   // { key, items, at }
+
+    const canShare = files => {
+        try { return typeof navigator.canShare === 'function' && !!navigator.canShare({ files }); } catch { return false; }
+    };
+    const enabled = !!(IOS && typeof navigator.share === 'function' && (() => {
+        try { return canShare([new File([new Uint8Array(1)], 'probe.jpg', { type: 'image/jpeg' })]); } catch { return false; }
+    })());
+
+    // The unchanged blob download (several files get a short gap between them).
+    function download(items) {
+        items.forEach((item, i) => {
+            const run = () => {
+                const url = URL.createObjectURL(item.blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = item.name;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+            };
+            if (i === 0) run(); else setTimeout(run, i * 400);
+        });
+    }
+
+    async function deliver(items, opts = {}) {
+        const key = opts.key || '';
+        const fallback = typeof opts.fallback === 'function' ? opts.fallback : download;
+        if (!enabled) { fallback(items); return 'downloaded'; }
+
+        let files;
+        try {
+            files = items.map(i => new File([i.blob], i.name, { type: i.blob.type || 'image/jpeg' }));
+        } catch { fallback(items); return 'downloaded'; }
+        if (!canShare(files)) { fallback(items); return 'downloaded'; }   // e.g. two files together are not allowed
+
+        try {
+            await navigator.share({ files });
+            pending = null;
+            return 'shared';
+        } catch (error) {
+            const name = error && error.name;
+            if (name === 'AbortError') {                  // the person closed the sheet: not an error
+                items.counted = true;                     // the fallback download was already reported: a retry tap must not report it again
+                pending = { key, items, at: Date.now() };
+                return 'retry';
+            }
+            fallback(items);
+            if (name === 'NotAllowedError' && key) {      // user activation expired while the file was being built
+                pending = { key, items, at: Date.now() };
+                return 'retry';
+            }
+            pending = null;
+            return 'downloaded';
+        }
+    }
+
+    // Items kept by 'retry' / 'cancelled' for this key (once, for 2 minutes), else null.
+    function take(key) {
+        const p = pending;
+        if (!p || !key || p.key !== key) return null;
+        pending = null;
+        return Date.now() - p.at <= RETRY_MS ? p.items : null;
+    }
+    return { enabled, deliver, take };
+})();
+window.GW_SAVE = GW_SAVE;
+
 /* ---------- download handling ---------- */
 
 const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
@@ -1783,16 +2415,21 @@ document.addEventListener('click', async function (e) {
     if (!imageUrl) return;
 
     const photoId = button.dataset.photoId;
+    const save = button.dataset.save === '1' && GW_SAVE.enabled;   // iOS "Save to Photos" button
+    const saveKey = save ? imageUrl : '';                          // identifies the finished file for a retry tap
     const label = button.querySelector('.btn-label') || button;
     const originalText = label.textContent;
     label.textContent = t('downloading');
     button.disabled = true;
 
     try {
-        let blob = null;
+       let blob = null;
+        // "Tap again" after a blocked share: the file already exists, so share it right now (the tap is still fresh).
+        const retry = save ? GW_SAVE.take(saveKey) : null;
+        if (retry) blob = retry[0].blob;
 
         // Preferred: aspect-ratio-safe crop done in the browser (never stretches the photo).
-        if (screenJob) {
+        if (screenJob && !blob) {
             try {
                 blob = await buildScreenBlob(screenJob.meta, screenJob.size);
             } catch (cropError) {
@@ -1807,21 +2444,32 @@ document.addEventListener('click', async function (e) {
             blob = await response.blob();
         }
 
-        const ext = EXTENSIONS[blob.type] || 'jpg';
-        const blobUrl = URL.createObjectURL(blob);
+       const ext = EXTENSIONS[blob.type] || 'jpg';
+        const fileName = `green-wings-${photoId || Date.now()}${sizeTag}.${ext}`;
+        let outcome = 'downloaded';
 
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = `green-wings-${photoId || Date.now()}${sizeTag}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(blobUrl);
+        if (save) {
+            // iOS / iPadOS: system share sheet ("Save Image" = Photos). deliver() never throws; it falls back to the blob download.
+            outcome = await GW_SAVE.deliver([{ blob, name: fileName }], { key: saveKey });
+        } else {
+            // Desktop, Android and every other button: the unchanged one-click blob download.
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(blobUrl);
+        }
 
-        // in the click handler, both calls:
-        const cur = lbItems[lbIndex];
-        trackDownload(photoId, cur && cur.photoId === photoId ? cur.downloadLocation : '');
-        showToast(t('dl_ok'));
+        if (outcome !== 'cancelled' && !(retry && retry.counted)){         // a dismissed sheet is not a download; a retry tap was counted already
+            const cur = lbItems[lbIndex];
+            trackDownload(photoId, cur && cur.photoId === photoId ? cur.downloadLocation : '');
+        }
+        if (outcome === 'retry') showToast(t('save_retry'));
+        else if (outcome === 'downloaded') showToast(t('dl_ok'));
+        // 'shared': the system sheet already confirmed it. 'cancelled': nothing to report.
     } catch (error) {
         console.error('Download failed:', error);
         window.open(imageUrl, '_blank', 'noopener');
@@ -1901,6 +2549,22 @@ function makeShareButton() {
     return btn;
 }
 
+// "Download Lock + Home Set": NOT a .download-btn on purpose (that class is hooked by the global download
+// handler and by the blur capture handler). blur-tool.js handles clicks on .set-btn.
+function makeSetButton() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'set-btn';
+    btn.dataset.action = 'set';
+    const text = document.createElement('span');
+    text.className = 'btn-label';
+    const labelKey = GW_SAVE.enabled ? 'save_set' : 'dl_set';
+    text.dataset.i18n = labelKey;
+    text.textContent = t(labelKey);
+    btn.append(makeIcon('phone'), text);
+    return btn;
+}
+
 function shareDetail() {
     const meta = lbItems[lbIndex];
     if (!meta || !meta.photoId) return;
@@ -1943,12 +2607,13 @@ function renderDetailInfo() {
     if (meta.rawUrl && meta.photoId) {
         const { w, h } = smartSize(meta);
         detailActions.append(
-            makeDownloadButton({ labelKey: 'dl_screen', vars: { w, h }, mode: 'screen', key: meta.imageUrl, photoId: meta.photoId }),
+             makeDownloadButton({ labelKey: GW_SAVE.enabled ? 'save_screen' : 'dl_screen', vars: { w, h }, mode: 'screen', key: meta.imageUrl, photoId: meta.photoId, save: GW_SAVE.enabled }),
             makeDownloadButton({ labelKey: 'dl_original', url: meta.rawUrl, photoId: meta.photoId, secondary: true })
         );
     } else {
-        detailActions.append(makeDownloadButton({ labelKey: 'dl_full', url: meta.downloadUrl }));
+         detailActions.append(makeDownloadButton({ labelKey: GW_SAVE.enabled ? 'save_photos' : 'dl_full', url: meta.downloadUrl, save: GW_SAVE.enabled }));
     }
+    detailActions.append(makeSetButton());                       // Lock + Home set: every wallpaper type
     if (meta.photoId) detailActions.append(makeShareButton());   // uploads and static cards have no public id
     detailActions.append(makeDetailFavButton(meta));
     paintDetailFavorite();
@@ -1963,10 +2628,17 @@ function renderDetail(urlMode = 'replace') {
     const preview = meta.thumbUrl || full;
 
     modalImg.alt = meta.title || '';
+    applyImageCors(modalImg, preview);            // before src; also clears it again for local / upload photos
     modalImg.src = preview;                       // already cached from the grid, so it shows instantly
     if (full !== preview) {                       // then swap in the sharp version once it has loaded
         const loader = new Image();
-        loader.onload = () => { if (lightboxOpen() && lbItems[lbIndex] === meta) modalImg.src = full; };
+        applyImageCors(loader, full);             // before src (Unsplash only)
+        loader.onload = () => {
+            if (lightboxOpen() && lbItems[lbIndex] === meta) {
+                applyImageCors(modalImg, full);   // same mode as the loader, so the browser reuses its download
+                modalImg.src = full;
+            }
+        };
         loader.src = full;
     }
 
@@ -2090,6 +2762,54 @@ imageModal.addEventListener('touchend', e => {
     touchStartX = null;
     if (Math.abs(dx) > 50) stepLightbox(dx < 0 ? 1 : -1);
 });
+/* ---------- swipe down to close (phones / iPad portrait, same breakpoint as the pinned bar) ----------
+   A separate block: the horizontal swipe above is not modified. Listeners are delegated on #imageModal, so the
+   re-rendering of #detailActions (language change, next photo) never affects them. No animation: it just closes. */
+(function () {
+    const MOBILE = window.matchMedia('(max-width: 900px)');
+    const CLOSE_DISTANCE = 80;     // px the finger must travel down
+    const H_LIMIT = 50;            // same threshold as the horizontal swipe: above it, that swipe owns the gesture
+    const SKIP = 'input, button, a, select, textarea, summary, [role="slider"], .blur-tool, .detail-actions';
+    let card = null, x0 = 0, y0 = 0, live = false;
+
+    const cancel = () => { live = false; card = null; };
+
+    imageModal.addEventListener('touchstart', e => {
+        cancel();
+        if (!MOBILE.matches || !lightboxOpen() || e.touches.length !== 1) return;
+        if (e.target.closest(SKIP)) return;                       // blur slider, buttons, links, the action bar
+        const c = e.target.closest('.detail');
+        if (!c || c.scrollTop > 0) return;                        // card must be at the very top
+        card = c;
+        x0 = e.touches[0].clientX;
+        y0 = e.touches[0].clientY;
+        live = true;
+    }, { passive: true });
+
+    imageModal.addEventListener('touchmove', e => {
+        if (!live) return;
+        const t = e.touches[0];
+        const dx = t.clientX - x0;
+        const dy = t.clientY - y0;
+        if (e.touches.length !== 1 || card.scrollTop > 0 || dy < -10 ||
+            (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy))) cancel();   // pinch, scrolled, swiping up, or horizontal
+    }, { passive: true });
+
+    imageModal.addEventListener('touchend', e => {
+        if (!live) return;
+        const c = card;
+        cancel();
+        const t = e.changedTouches[0];
+        const dx = t.clientX - x0;
+        const dy = t.clientY - y0;
+        if (c.scrollTop > 0) return;
+        if (dy < CLOSE_DISTANCE || Math.abs(dx) > H_LIMIT || dy < Math.abs(dx) * 1.5) return;
+        if (detailActions.querySelector(':disabled')) return;     // a download / Lock + Home set is still running
+        closeLightbox();                                          // existing path: history.back() or direct-link close
+    }, { passive: true });
+
+    imageModal.addEventListener('touchcancel', cancel, { passive: true });
+})();
 
 document.addEventListener('keydown', function (e) {
     if (lightboxOpen()) {
@@ -2101,8 +2821,6 @@ document.addEventListener('keydown', function (e) {
         uploadDetails.open = false;
     }
 });
-
-
 /* ---------- search + navigation ----------
    The search box is a real <form>: clicking "Search", pressing Enter and the phone keyboard's
    "search" key all fire ONE submit event, handled here. Nothing here touches the theme or the
@@ -2117,8 +2835,8 @@ function runSearch(raw) {
     }
     searchInput.value = query;           // show the cleaned keyword (extra spaces removed)
     searchInput.blur();                  // closes the on-screen keyboard on phones
-    window.scrollTo({ top: 0 });
-    fetchWallpapers(query);
+    fetchWallpapers(query, { toTop: true });   // saves the view you are leaving first, then scrolls to top (or restores)
+
 }
 
 searchForm.addEventListener('submit', e => {
@@ -2413,6 +3131,7 @@ function paintLangButtons() {
 function applyLanguage() {
     const root = document.documentElement;
     root.lang = lang;
+    clearSnapshots();                  // saved views contain text in the old language
     root.dir = RTL_LANGS.has(lang) ? 'rtl' : 'ltr';
 
     applyI18n(document);               // also re-translates the search placeholder, its aria-label, the button text, the card tooltips, the pill labels and the color swatch labels / tooltips
@@ -2423,6 +3142,7 @@ function applyLanguage() {
     paintCategories();                 // pill widths change with the language: keep the active pill centred
     paintFeatured()
     document.querySelectorAll('.attribution').forEach(fillAttribution);
+    syncFilters();
     updateFavoriteButtons();
     if (lightboxOpen()) renderDetailInfo();
     if (currentView === 'favorites') showFavoritesPage(null);   // re-render: favorites are local, no network needed
@@ -2501,11 +3221,17 @@ function paintFeatured() {
 
     wotdCard.style.backgroundColor = /^#[0-9a-f]{3,8}$/i.test(meta.color || '') ? meta.color : '';
 
+    // The banner is above the fold on Home only. On a ?q= / favorites deep link it is hidden, so it must not
+    // compete with the grid images for bandwidth: lazy there (a lazy image in a hidden block does not load).
+    const aboveFold = currentView === 'home';
+
     const img = document.createElement('img');
     img.className = 'wotd-img';
     img.alt = '';                                      // decorative: the button below carries the accessible name
+    applyImageCors(img, meta.thumbUrl || meta.imageUrl);   // before srcset / src (Unsplash only)
     img.decoding = 'async';
-    img.loading = 'lazy';
+    img.loading = aboveFold ? 'eager' : 'lazy';
+    if (aboveFold) img.setAttribute('fetchpriority', 'high');
     if (meta.thumbSrcset) {                            // Unsplash: 400-1600 px WebP candidates
         img.sizes = WOTD_SIZES;
         img.srcset = meta.thumbSrcset;

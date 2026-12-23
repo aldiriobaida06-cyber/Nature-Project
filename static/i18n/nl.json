@@ -1,4 +1,12 @@
 {
+  "filters": "Filters",
+  "filters_active": "Filters ({n} actief)",
+   "filters_color": "Kleur",
+  "save_screen": "Bewaar in Foto’s ({w}×{h})",
+  "save_photos": "Bewaar in Foto’s",
+   "save_set": "Bewaar set voor toegangsscherm + beginscherm in Foto’s",
+  "save_set_ok": "Bewaard in Foto’s: gebruik de scherpe afbeelding voor het toegangsscherm en de vervaagde, donkerdere voor het beginscherm.",
+  "save_retry": "In plaats daarvan gedownload naar de Bestanden-app. Tik nogmaals op de knop om het in Foto’s te bewaren.",
   "section_latest": "Ontdek natuurachtergronden",
   "doc_title": "Green Wings - HD-achtergronden",
   "no_results": "Sorry, we hebben geen resultaten gevonden voor deze zoekopdracht. Probeer andere zoekwoorden.",
@@ -263,5 +271,8 @@
   "pp_third": "Render, Supabase en Unsplash zijn gevestigd in de VS of maken gebruik van dienstverleners in derde landen, waardoor persoonsgegevens buiten de EU/EER kunnen worden verwerkt. Volgens eigen verklaring is Render Services, Inc. gecertificeerd onder het EU-VS Data Privacy Framework (adequaatheidsbesluit, art. 45 AVG), en bevat de verwerkersovereenkomst daarnaast standaardcontractbepalingen (art. 46 lid 2 sub c AVG). Voor Supabase, inclusief gebruikersaccounts en cloudfavorieten, zijn doorgiften aan derde landen gebaseerd op de standaardcontractbepalingen van de Europese Commissie (Uitvoeringsbesluit (EU) 2021/914) in de verwerkersovereenkomst. Als je inlogt met Google of X, verwerken deze aanbieders je gegevens volgens hun eigen privacybeleid, mogelijk ook buiten de EU/EER. Wanneer je browser foto’s rechtstreeks van Unsplash laadt, komt de verbinding tot stand op verzoek van je browser en is het privacybeleid van Unsplash van toepassing.",
   "pp_ret": "Serverlogbestanden worden slechts tijdelijk bewaard en daarna automatisch verwijderd. Contactberichten worden verwijderd zodra je vraag is afgehandeld en er geen wettelijke bewaarplichten gelden. Geüploade achtergronden worden bewaard totdat wij ze verwijderen of jij om verwijdering vraagt. Accountgegevens (e-mailadres, gebruikers-ID, inloggegevens) en cloudfavorieten worden bewaard totdat je je account verwijdert en worden dan gewist; technische inloglogs worden slechts gedurende een beperkte, voor de beveiliging noodzakelijke periode bewaard.",
   "pp_r3": "Wissing (art. 17 AVG); voor je account ook rechtstreeks in de app via “Account verwijderen”",
-  "pp_misc": "De verwerking van serverlogbestanden is technisch noodzakelijk om de site te laten werken. Het invoeren van gegevens in het contactformulier, bij het uploaden of bij het aanmaken van een account is vrijwillig; zonder deze gegevens kunnen we je bericht niet beantwoorden, de uploadfunctie niet aanbieden en je favorieten niet tussen apparaten synchroniseren. Er is geen geautomatiseerde besluitvorming, inclusief profilering."
+  "pp_misc": "De verwerking van serverlogbestanden is technisch noodzakelijk om de site te laten werken. Het invoeren van gegevens in het contactformulier, bij het uploaden of bij het aanmaken van een account is vrijwillig; zonder deze gegevens kunnen we je bericht niet beantwoorden, de uploadfunctie niet aanbieden en je favorieten niet tussen apparaten synchroniseren. Er is geen geautomatiseerde besluitvorming, inclusief profilering.",
+  "dl_set": "Download Vergrendel- + Startscherm-set",
+  "dl_set_ok": "Opgeslagen! Gebruik het -lock-bestand voor je vergrendelscherm en het -home-bestand voor je startscherm.",
+  "dl_set_fail": "Set maken mislukt. Probeer het opnieuw."
 }

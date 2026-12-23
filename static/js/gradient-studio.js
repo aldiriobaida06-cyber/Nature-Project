@@ -8,6 +8,8 @@
  *    Dynamic values go through CSSOM (el.style.setProperty), which strict
  *    `style-src` policies allow.
  *  - The dialog DOM is built lazily on first open, so page load cost is ~0.
+ *  - iOS / iPadOS: the export goes through the system share sheet (window.GW_SAVE, defined in
+ *    script.js) so "Save Image" puts it into Photos. Desktop and Android keep the plain download.
  *
  * Hooks into the page via:
  *   [data-gradient-studio-open]  any element that opens the studio
@@ -63,6 +65,15 @@
     if (vars) for (const v in vars) s = s.replace('{' + v + '}', vars[v]);
     return s;
   };
+
+  // Keys that live in script.js's language packs (no gs_ prefix); English fallback if missing.
+  const tg = (key, fallback) => {
+    const s = window.GW_I18N ? window.GW_I18N.t(key) : key;
+    return s === key ? fallback : s;
+  };
+  // iOS / iPadOS with file sharing: the export goes through the share sheet (GW_SAVE in script.js).
+  const canSave = () => !!(window.GW_SAVE && window.GW_SAVE.enabled);
+
   /* ------------------------------------------------------------------ */
   /* Presets                                                             */
   /* ------------------------------------------------------------------ */
@@ -167,6 +178,7 @@
       else node.textContent = s;
     }
     for (const { name, p } of refs.presets) name.textContent = t('preset_' + p.id);
+    if (refs.download && canSave()) refs.download.textContent = tg('save_photos', 'Save to Photos');
   }
 
   function applyNav() {
@@ -298,10 +310,12 @@
       el('label', { class: 'gs-check' }, refs.dither, L(el('span'), 'dither'))
     );
 
+        /* Right column: the look (presets, colors, angle). Left column, under the preview: the export options. */
     const panel = el('div', { class: 'gs-panel' },
       el('section', { class: 'gs-sec' }, L(el('h3', { class: 'gs-label' }), 'presets'), presetGrid),
-      colorsSec, angleSec, sizeSec, fmtSec
+      colorsSec, angleSec
     );
+    const exportOpts = el('div', { class: 'gs-export' }, sizeSec, fmtSec);
 
     /* footer */
     refs.status = el('p', { class: 'gs-status', role: 'status', 'aria-live': 'polite' });
@@ -309,9 +323,12 @@
     refs.download.addEventListener('click', download);
     const foot = el('footer', { class: 'gs-foot' }, refs.status, refs.download);
 
-    dlg.append(el('div', { class: 'gs-shell' }, head, el('div', { class: 'gs-body' }, stage, panel), foot));
+    /* DOM order = single-column mobile order (preview, look, export).
+       The desktop grid places the three children by area (see .gs-body in the CSS). */
+    dlg.append(el('div', { class: 'gs-shell' }, head,
+      el('div', { class: 'gs-body' }, stage, panel, exportOpts),
+      foot));
 
-    /* backdrop click + scroll lock bookkeeping */
         /* backdrop click + scroll lock bookkeeping.
        A drag that starts on a slider and merely ENDS on the backdrop must not close the dialog,
        so the press itself has to have started on the backdrop (same rule as the info dialogs). */
@@ -493,13 +510,32 @@
     try {
       const [w, h] = targetSize();
       const jpg = state.fmt === 'jpg';
-      canvas = await renderCanvas(w, h);
-      const blob = await toBlob(canvas, jpg ? 'image/jpeg' : 'image/png', jpg ? JPG_QUALITY : undefined);
-      freeCanvas(canvas); // release the pixel buffer immediately
-      canvas = null;
+      const fileName = `${FILE_BASE}.${jpg ? 'jpg' : 'png'}`;
+      const share = canSave();
+      // Identifies this exact image: a retry tap after a blocked share reuses the finished file (same dither noise, no re-render).
+      const saveKey = share ? JSON.stringify(['gradient', w, h, state.fmt, state.angle, activeColors(), state.dither]) : '';
+      const kept = share ? window.GW_SAVE.take(saveKey) : null;
+
+      let blob;
+      if (kept) {
+        blob = kept[0].blob;
+      } else {
+        canvas = await renderCanvas(w, h);
+        blob = await toBlob(canvas, jpg ? 'image/jpeg' : 'image/png', jpg ? JPG_QUALITY : undefined);
+        freeCanvas(canvas); // release the pixel buffer immediately
+        canvas = null;
+      }
       if (!blob) throw new Error('export failed');
-      saveBlob(blob, `${FILE_BASE}.${jpg ? 'jpg' : 'png'}`);
-      setStatus(t('done'));
+
+      if (share) {
+        const outcome = await window.GW_SAVE.deliver([{ blob, name: fileName }], { key: saveKey });
+        if (outcome === 'retry') setStatus(tg('save_retry', 'Downloaded to your Files app instead. Tap the button again to save it to Photos.'));
+        else if (outcome === 'downloaded') setStatus(t('done'));
+        else setStatus('');                  // 'shared' (the system sheet confirmed it) or 'cancelled'
+      } else {
+        saveBlob(blob, fileName);            // desktop / Android: unchanged
+        setStatus(t('done'));
+      }
     } catch (err) {
       setStatus(t('error'), true);
     } finally {

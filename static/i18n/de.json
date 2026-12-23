@@ -1,4 +1,13 @@
 {
+
+  "filters": "Filter",
+  "filters_active": "Filter ({n} aktiv)",
+  "filters_color": "Farbe",
+  "save_screen": "In Fotos sichern ({w}×{h})",
+  "save_photos": "In Fotos sichern",
+  "save_set": "Sperr- + Home-Set in Fotos sichern",
+  "save_set_ok": "In Fotos gesichert: Das scharfe Bild eignet sich für den Sperrbildschirm, das unscharfe, dunklere für den Home-Bildschirm.",
+  "save_retry": "Stattdessen in der Dateien-App gespeichert. Erneut tippen, um es in Fotos zu sichern.",
   "section_latest": "Entdecken Sie Natur-Wallpaper",
   "doc_title": "Green Wings - HD-Wallpaper",
   "no_results": "Leider haben wir zu dieser Suche keine Ergebnisse gefunden. Bitte versuchen Sie andere Suchbegriffe.",
@@ -263,5 +272,8 @@
   "pp_third": "Render, Supabase und Unsplash haben ihren Sitz in den USA oder setzen Dienstleister in Drittländern ein, sodass personenbezogene Daten außerhalb der EU/des EWR verarbeitet werden können. Render Services, Inc. ist nach eigenen Angaben unter dem EU-US Data Privacy Framework zertifiziert (Angemessenheitsbeschluss, Art. 45 DSGVO); der Auftragsverarbeitungsvertrag enthält zusätzlich Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO). Bei Supabase, auch für Benutzerkonten und Cloud-Favoriten, beruhen Drittlandübermittlungen auf den Standardvertragsklauseln der Europäischen Kommission (Durchführungsbeschluss (EU) 2021/914) im Auftragsverarbeitungsvertrag. Wenn Sie sich über Google oder X anmelden, verarbeiten diese Anbieter Ihre Daten nach ihren eigenen Datenschutzerklärungen, gegebenenfalls auch außerhalb der EU/des EWR. Soweit Ihr Browser Fotos direkt von Unsplash lädt, erfolgt die Verbindung auf Anforderung Ihres Browsers; es gilt die Datenschutzerklärung von Unsplash.",
   "pp_acct_basis": "Zweck und Rechtsgrundlage: Einrichtung und Betrieb Ihres Kontos sowie Synchronisierung Ihrer Favoriten zwischen Ihren Geräten (Art. 6 Abs. 1 lit. b DSGVO, Erfüllung des Vertrags über die von Ihnen gewünschte Kontofunktion). Technische Sicherheitsprotokolle des Anmeldevorgangs (z. B. IP-Adresse und Zeitpunkt, zur Abwehr von Missbrauch und Brute-Force-Angriffen) verarbeiten wir auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Die Bereitstellung der Daten ist freiwillig; ohne Konto steht lediglich die Synchronisierungsfunktion nicht zur Verfügung.",
   "pp_acct_mail": "E-Mails: Für die Bestätigung der Registrierung und das Zurücksetzen des Passworts senden wir Ihnen Systemnachrichten über unser Authentifizierungssystem (gegebenenfalls über einen von uns beauftragten E-Mail-Versanddienst). Wir versenden keine Newsletter und keine Werbung.",
-  "pp_acct_delete": "Kontolöschung: Sie können Ihr Konto jederzeit selbst in der App löschen (Konto-Menü, „Konto löschen“). Dabei werden Ihr Konto, Ihre E-Mail-Adresse und alle Cloud-Favoriten gelöscht. Lokal auf Ihrem Gerät gespeicherte Favoriten bleiben bis zum Löschen der Browserdaten erhalten. Die Löschung Ihres Kontos können Sie auch bei uns beantragen."
+  "pp_acct_delete": "Kontolöschung: Sie können Ihr Konto jederzeit selbst in der App löschen (Konto-Menü, „Konto löschen“). Dabei werden Ihr Konto, Ihre E-Mail-Adresse und alle Cloud-Favoriten gelöscht. Lokal auf Ihrem Gerät gespeicherte Favoriten bleiben bis zum Löschen der Browserdaten erhalten. Die Löschung Ihres Kontos können Sie auch bei uns beantragen.",
+  "dl_set": "Sperr- + Startbildschirm-Set laden",
+  "dl_set_ok": "Gespeichert! Nutze die Datei mit -lock für den Sperrbildschirm und die mit -home für den Startbildschirm.",
+  "dl_set_fail": "Das Set konnte nicht erstellt werden. Bitte versuche es erneut."
 }

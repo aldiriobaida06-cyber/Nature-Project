@@ -1,4 +1,13 @@
 {
+  
+  "filters": "Filtros",
+  "filters_active": "Filtros ({n} activos)",
+  "filters_color": "Color",
+  "save_screen": "Guardar en Fotos ({w}×{h})",
+  "save_photos": "Guardar en Fotos",
+  "save_set": "Guardar set Bloqueo + Inicio en Fotos",
+  "save_set_ok": "Guardado en Fotos: usa la imagen nítida para la pantalla de bloqueo y la desenfocada, más oscura, para la pantalla de inicio.",
+  "save_retry": "Se descargó en la app Archivos. Vuelve a tocar el botón para guardarla en Fotos.",
   "section_latest": "Descubre fondos de pantalla de naturaleza",
   "doc_title": "Green Wings - Fondos de pantalla HD",
   "no_results": "Lo sentimos, no hemos encontrado resultados para esta búsqueda. Prueba con otras palabras clave.",
@@ -263,5 +272,8 @@
   "pp_third": "Render, Supabase y Unsplash tienen su sede en EE. UU. o utilizan proveedores de servicios en terceros países, por lo que los datos personales pueden tratarse fuera de la UE/EEE. Según sus propias declaraciones, Render Services, Inc. está certificada en el Marco de Privacidad de Datos UE-EE. UU. (decisión de adecuación, art. 45 RGPD), y su contrato de encargo de tratamiento incluye además cláusulas contractuales tipo (art. 46, apdo. 2, letra c), RGPD). En el caso de Supabase, incluidas las cuentas de usuario y los favoritos en la nube, las transferencias a terceros países se basan en las cláusulas contractuales tipo de la Comisión Europea (Decisión de Ejecución (UE) 2021/914) incluidas en el contrato de encargo de tratamiento. Si inicias sesión con Google o X, estos proveedores tratan tus datos conforme a sus propias políticas de privacidad, posiblemente también fuera de la UE/EEE. Cuando tu navegador carga fotos directamente desde Unsplash, la conexión se establece a petición de tu navegador y se aplica la política de privacidad de Unsplash.",
   "pp_ret": "Los archivos de registro del servidor se conservan solo de forma temporal y después se eliminan automáticamente. Los mensajes de contacto se eliminan una vez atendida tu consulta y siempre que no existan obligaciones legales de conservación. Los fondos subidos se conservan hasta que los retiremos o solicites su eliminación. Los datos de la cuenta (correo electrónico, ID de usuario, datos de inicio de sesión) y los favoritos en la nube se conservan hasta que elimines tu cuenta y se suprimen al hacerlo; los registros técnicos de inicio de sesión se conservan solo durante el plazo limitado que exige la seguridad.",
   "pp_r3": "Supresión (art. 17 RGPD); para tu cuenta, también directamente en la aplicación mediante «Eliminar cuenta»",
-  "pp_misc": "El tratamiento de los datos de registro del servidor es técnicamente necesario para el funcionamiento del sitio. Introducir datos en el formulario de contacto, al subir un fondo o al crear una cuenta es voluntario; sin ellos no podemos responder a tu mensaje, ofrecer la función de subida ni sincronizar tus favoritos entre dispositivos. No existe toma de decisiones automatizada, incluida la elaboración de perfiles."
+  "pp_misc": "El tratamiento de los datos de registro del servidor es técnicamente necesario para el funcionamiento del sitio. Introducir datos en el formulario de contacto, al subir un fondo o al crear una cuenta es voluntario; sin ellos no podemos responder a tu mensaje, ofrecer la función de subida ni sincronizar tus favoritos entre dispositivos. No existe toma de decisiones automatizada, incluida la elaboración de perfiles.",
+  "dl_set": "Descargar set Bloqueo + Inicio",
+  "dl_set_ok": "¡Guardado! Usa el archivo -lock para la pantalla de bloqueo y -home para la de inicio.",
+  "dl_set_fail": "No se pudo crear el set. Inténtalo de nuevo."
 }
