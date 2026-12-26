@@ -1,0 +1,52 @@
+.pv {
+    margin: 0; padding: 0; border: 0;
+    inline-size: 100%; max-inline-size: 100%;
+    block-size: 100vh; block-size: 100dvh; max-block-size: 100dvh;
+    background: #000; color: #fff;
+}
+.pv[open] { display: flex; flex-direction: column; }
+.pv::backdrop { background: #000; }
+.pv-bar {
+    display: flex; justify-content: center; align-items: center; gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+}
+.pv-tab, .pv-close {
+    min-block-size: 44px; padding: 0 16px;
+    border: 1px solid #444; border-radius: 999px;
+    background: #161616; color: #fff; font-weight: 600; cursor: pointer;
+}
+.pv-tab[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #0a0a0a; }
+.pv-close { inline-size: 44px; padding: 0; font-size: 1.5rem; flex-shrink: 0; margin-inline-start: 8px; }
+
+.pv-stage {
+    flex: 1; min-block-size: 0; margin-inline: 16px;
+    container-type: size; display: grid; place-items: center;
+}
+.pv-phone {
+    position: relative; overflow: hidden; isolation: isolate;
+    container-type: inline-size;
+    aspect-ratio: var(--pv-r);
+    inline-size: min(100%, calc(70vh * var(--pv-r)));
+    inline-size: min(100cqw, calc(100cqh * var(--pv-r)));
+    border: 1px solid #555; border-radius: 28px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
+.pv-img, .pv-lock, .pv-home { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.pv-img { object-fit: cover; }
+.is-home .pv-img { filter: blur(var(--pv-blur, 8px)); transform: scale(var(--pv-zoom, 1.05)); }
+.is-home::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .18); }
+
+.pv-lock { z-index: 1; padding-block-start: 10%; text-align: center; }
+.pv-date { font-size: clamp(12px, 4.5cqmin, 22px); font-weight: 600; }
+.pv-clock { font-size: clamp(40px, 22cqmin, 120px); font-weight: 700; line-height: 1.15; }
+
+.pv-home { z-index: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 12% 7% 5%; }
+.pv-grid, .pv-dock { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 5cqmin; }
+.pv-home i { inline-size: 14cqmin; aspect-ratio: 1; border-radius: 24%; background: rgba(255, 255, 255, .75); }
+.pv-dock { padding: 4cqmin 0; border-radius: 7cqmin; background: rgba(255, 255, 255, .2); }
+
+.pv-note {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    text-align: center; font-size: .8rem; color: #bbb;
+}
+.pv :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
